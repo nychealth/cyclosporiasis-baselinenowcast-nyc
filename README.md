@@ -47,6 +47,9 @@ One row per `(reference_date, report_date)` pair:
 
 These counts are a point-in-time snapshot as of 2026-10-01.
 
+## License
+This project is licensed under the Apache License, Version 2.0. See the [LICENSE](LICENSE) file for details.
+
 ## Contact us
 You can comment on issues and we'll follow up as soon as we can.
 Alternatively, you can contact the manuscript's corresponding author (sgreene4@health.nyc.gov).
