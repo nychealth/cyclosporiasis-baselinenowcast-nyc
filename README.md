@@ -8,28 +8,26 @@ This repository accompanies a manuscript (in preparation).
 
 
 ## Requirements
-You will need the following installed:
 * [R](https://www.r-project.org/) (version 4.3 or later)
-* The [renv](https://rstudio.github.io/renv/) R package (to restore the exact
-  package versions used here)
-
-All other R package dependencies (`baselinenowcast`, `data.table`, `ggplot2`,
-`scoringutils`) and their exact versions are recorded in `renv.lock`
-and installed by `renv::restore()` (below).
-
+* R packages: `baselinenowcast`, `data.table`, `ggplot2`, `scoringutils`, 'gifski'
+ 
 ## Reproducing the analysis
 * Download this repository (Code → Download ZIP, or clone it).
-* Open the project in R and restore the recorded package versions:
-
-```r
-renv::restore()
-```
-
+* Install the required packages (see Requirements).
 * Run the analysis scripts (see Repository structure). Start with
   `cyc_nowcast_pipeline.R`, which builds the backtest fit, produces the nowcast,
   and runs the validation. A `set.seed()` at the top fixes the random draws so
   results reproduce exactly. The fit cache (`cyc_fit_cache.rds`) is built
   automatically on first run.
+
+## Session information
+The published results were produced under the following R and package versions:
+R version 4.3.2 (2023-10-31)
+baselinenowcast  0.2.0
+data.table       1.18.4
+ggplot2          4.0.3
+scoringutils     2.2.0
+gifski           1.32.0.2
 
 ## Repository structure
 * `data/cyc_counts_nyc.csv` — aggregated case counts (see Data)
