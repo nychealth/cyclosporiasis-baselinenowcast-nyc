@@ -14,7 +14,7 @@ You will need the following installed:
   package versions used here)
 
 All other R package dependencies (`baselinenowcast`, `data.table`, `ggplot2`,
-`scoringutils`, `officer`) and their exact versions are recorded in `renv.lock`
+`scoringutils`) and their exact versions are recorded in `renv.lock`
 and installed by `renv::restore()` (below).
 
 ## Reproducing the analysis
