@@ -72,3 +72,76 @@ You can comment on issues and we'll follow up as soon as we can.
 ## Communications disclaimer
 
 With regard to GitHub platform communications, staff from the New York City Department of Health & Mental Hygiene are authorized to answer specific questions of a technical nature with regard to this repository. Staff may not disclose private or sensitive data. 
+
+
+
+
+
+
+
+# Cyclosporiasis nowcasting (NYC)
+
+Code and aggregated data to nowcast recently reported cyclosporiasis (CYC) case
+counts for New York City, correcting for reporting delay, using the
+[baselinenowcast](https://CRAN.R-project.org/package=baselinenowcast) R package.
+This repository accompanies a manuscript (in preparation).
+
+{Replace this with a screenshot of the seasonal nowcast figure.}
+
+## How you can help
+In the spirit of free software, everyone is encouraged to help improve this
+project. Ways to contribute:
+* Comment on or clarify [issues]({link})
+* Report [bugs]({link})
+* Suggest new features
+* Write or edit documentation
+* Write code (no patch is too small) — fix typos, add comments, clean up code, add features
+
+## Requirements
+You will need the following installed:
+* [R](https://www.r-project.org/) (version 4.3 or later)
+* The [renv](https://rstudio.github.io/renv/) R package (to restore the exact
+  package versions used here)
+
+All other R package dependencies — `baselinenowcast`, `data.table`, `ggplot2`,
+`scoringutils`, `officer` — and their exact versions are recorded in `renv.lock`
+and installed by `renv::restore()` (below).
+
+## Reproducing the analysis
+* Download this repository (Code → Download ZIP, or clone it).
+* Open the project in R and restore the recorded package versions:
+
+```r
+renv::restore()
+```
+
+* Run the analysis scripts (see Repository structure). Start with
+  `cyc_nowcast_pipeline.R`, which builds the backtest fit, produces the nowcast,
+  and runs the validation. A `set.seed()` at the top fixes the random draws so
+  results reproduce exactly. The fit cache (`cyc_fit_cache.rds`) is built
+  automatically on first run and is not tracked in the repository.
+
+## Repository structure
+* `data/cyc_counts_nyc.csv` — aggregated case counts (see Data)
+* `cyc_nowcast_pipeline.R` — reporting-triangle nowcast, validation, and figures
+* `cyc_sweep_scale.R` — parameter selection (delay-window sweep)
+* `cyc_eda_figures.R` — exploratory figures
+
+## Data
+`data/cyc_counts_nyc.csv` — aggregated cyclosporiasis case counts for New York
+City, **data as of YYYY-MM-DD**. One row per `(reference_date, report_date)` pair:
+* `reference_date` — diagnosis date (specimen collection date)
+* `report_date` — date the first positive laboratory result was received
+* `count` — number of cases with that reference date and report date
+
+Because reporting accrues over time, these counts are a point-in-time snapshot as
+of the date above; the same query run later would differ.
+
+## Contact us
+You can comment on issues and we'll follow up as soon as we can.
+
+## Communications disclaimer
+With regard to GitHub platform communications, staff from the New York City
+Department of Health & Mental Hygiene are authorized to answer specific questions
+of a technical nature with regard to this repository. Staff may not disclose
+private or sensitive data.
