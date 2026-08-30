@@ -86,7 +86,8 @@ counts for New York City, correcting for reporting delay, using the
 [baselinenowcast](https://CRAN.R-project.org/package=baselinenowcast) R package.
 This repository accompanies a manuscript (in preparation).
 
-{Replace this with a screenshot of the seasonal nowcast figure.}
+<img width="708" height="278" alt="image" src="https://github.com/user-attachments/assets/d5ade21d-1eaa-417a-bcde-f4e7597b70cb" />
+
 
 ## How you can help
 In the spirit of free software, everyone is encouraged to help improve this
