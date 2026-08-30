@@ -9,7 +9,7 @@ This repository accompanies a manuscript (in preparation).
 
 ## Requirements
 * [R](https://www.r-project.org/) (version 4.3 or later)
-* R packages: `baselinenowcast`, `data.table`, `ggplot2`, `scoringutils`, 'gifski'
+* R packages: `baselinenowcast`, `data.table`, `ggplot2`, `scoringutils`, `gifski`
  
 ## Reproducing the analysis
 * Download this repository (Code → Download ZIP, or clone it).
