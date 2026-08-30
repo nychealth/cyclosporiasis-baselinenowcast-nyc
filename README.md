@@ -21,13 +21,13 @@ This repository accompanies a manuscript (in preparation).
   automatically on first run.
 
 ## Session information
-The published results were produced under the following R and package versions:
-R version 4.3.2 (2023-10-31)
-baselinenowcast  0.2.0
-data.table       1.18.4
-ggplot2          4.0.3
-scoringutils     2.2.0
-gifski           1.32.0.2
+The published results were produced under the following R and package versions: \
+R version 4.3.2 (2023-10-31) \
+baselinenowcast  0.2.0 \
+data.table       1.18.4 \
+ggplot2          4.0.3 \
+scoringutils     2.2.0 \
+gifski           1.32.0.2 \
 
 ## Repository structure
 * `data/cyc_counts_nyc.csv` — aggregated case counts (see Data)
