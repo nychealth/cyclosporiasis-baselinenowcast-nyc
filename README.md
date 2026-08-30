@@ -27,7 +27,7 @@ baselinenowcast  0.2.0 \
 data.table       1.18.4 \
 ggplot2          4.0.3 \
 scoringutils     2.2.0 \
-gifski           1.32.0.2 \
+gifski           1.32.0.2
 
 ## Repository structure
 * `data/cyc_counts_nyc.csv` — aggregated case counts (see Data)
