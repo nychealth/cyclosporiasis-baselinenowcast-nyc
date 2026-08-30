@@ -1,4 +1,4 @@
-# Evaluating and communicating baseline nowcasting methods applied to cyclosporiasis case counts in New York City.
+# Evaluating and communicating baseline nowcasting methods applied to cyclosporiasis case counts
 
 Code and aggregated data to nowcast cyclosporiasis cases in New York City (NYC) using the
 [baselinenowcast](https://CRAN.R-project.org/package=baselinenowcast) R package.
@@ -40,11 +40,11 @@ renv::restore()
 ## Data
 `data/cyc_counts_nyc.csv` — aggregated NYC cyclosporiasis case counts.
 One row per `(reference_date, report_date)` pair:
-* `reference_date` — diagnosis date (date the specimen that tested positive was collected from the patient), 1/1/23–8/31/26
-* `report_date` — date the first positive laboratory result was received, 1/1/23–9/30/26
-* `count` — Number of NYC residents with that diagnosis and report date
+* `reference_date` — diagnosis date (date the specimen that tested positive was collected from the patient), 2023-01-01 to 2026-08-31
+* `report_date` — date the first positive laboratory result was received, 2023-01-01 to 2026-09-30
+* `count` — number of NYC residents with that diagnosis and report date
 
-These counts are a point-in-time snapshot as of **data as of YYYY-MM-DD**.
+These counts are a point-in-time snapshot as of 2026-10-01.
 
 ## Contact us
 You can comment on issues and we'll follow up as soon as we can.
