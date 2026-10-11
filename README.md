@@ -4,54 +4,78 @@ Code and aggregated data to nowcast cyclosporiasis cases in New York City (NYC) 
 [baselinenowcast](https://CRAN.R-project.org/package=baselinenowcast) R package.
 This repository accompanies a manuscript (in preparation).
 
-<img width="708" height="278" alt="image" src="https://github.com/user-attachments/assets/d5ade21d-1eaa-417a-bcde-f4e7597b70cb" />
-
+[screenshot]
 
 ## Requirements
-* [R](https://www.r-project.org/) (version 4.3 or later)
-* R packages: `baselinenowcast`, `data.table`, `ggplot2`, `scoringutils`, `gifski`
- 
+We used R 4.3.2 and the package versions below. To reproduce our results exactly,
+install `baselinenowcast` 0.2.0 and `scoringutils` 2.3.0.
+```r
+install.packages(c("data.table", "ggplot2", "remotes"))         # we used 1.18.6.1, 4.0.3
+remotes::install_version("baselinenowcast", version = "0.2.0")
+remotes::install_version("scoringutils", version = "2.3.0")
+install.packages("gifski")   # optional, for the animated flipbook (we used 1.32.0.2)
+```
+
 ## Reproducing the analysis
-* Download this repository (Code → Download ZIP, or clone it).
-* Install the required packages (see Requirements).
-* Run the analysis scripts (see Repository structure). Start with
-  `cyc_nowcast_pipeline.R`, which builds the backtest fit, produces the nowcast,
-  and runs the validation. A `set.seed()` at the top fixes the random draws so
-  results reproduce exactly. The fit cache (`cyc_fit_cache.rds`) is built
-  automatically on first run.
+1. Download this repository (Code → Download ZIP) and unzip it.
+2. Set the unzipped folder as R's working directory (in RStudio: Session → Set Working
+   Directory → Choose Directory).
+3. Install the packages listed under Requirements.
+4. Run `cyc_nowcast.R`. It sets the configuration, loads the data, and produces the
+   nowcast, the seasonal figure, and the performance flipbook.
+5. Run the other scripts in this order:
+   * `cyc_descriptive_figures.R`: seasonality, day-of-week, and reporting-delay figures.
+   * `cyc_parameter_sweep.R`: compares 20 parameter settings. This takes most of a day.
+     It saves its results to `sweep_grid_draws.rds`. If that file exists, the script
+     loads it instead of re-running. The chosen setting is already in the configuration,
+     so you can skip this script.
+   * `cyc_evaluation.R`: evaluates the chosen setting on the 2023–2025 seasons and
+     compares 2026 with them. The first run takes about an hour. It saves its results to
+     `cyc_fit_cache.rds`, and later runs reuse them unless the data, settings, or code
+     change.
 
-## Session information
-The published results were produced under the following R and package versions:
+Within each script, run everything above the `RUN` line once, then run the steps in
+order. Figures and tables appear in the R session. To save a figure, use the
+commented-out save line under it.
 
-```
-R version 4.3.2 (2023-10-31)
-baselinenowcast  0.2.0
-data.table       1.18.4
-ggplot2          4.0.3
-scoringutils     2.2.0
-gifski           1.32.0.2
-```
-
-## Repository structure
-* `data/cyc_counts_nyc.csv` — aggregated case counts (see Data)
-* `cyc_nowcast_pipeline.R` — reporting-triangle nowcast, validation, and figures
-* `cyc_sweep_scale.R` — parameter selection (delay-window sweep)
-* `cyc_eda_figures.R` — exploratory data analysis figures
+By default, the scripts nowcast as of July 14, 2026, the date used in the manuscript,
+using only reports received by then. To nowcast as of another date, change `asof` in the
+configuration (`NULL` means yesterday). The random draws are seeded, so reruns give
+the same results.
 
 ## Data
-`data/cyc_counts_nyc.csv` — aggregated NYC cyclosporiasis case counts.
-One row per `(reference_date, report_date)` pair:
-* `reference_date` — diagnosis date (date the specimen that tested positive was collected from the patient), 2023-01-01 to 2026-08-31
-* `report_date` — date the first positive laboratory result was received, 2023-01-01 to 2026-09-30
-* `count` — number of NYC residents with that diagnosis and report date
+`data/cyc_counts_nyc.csv` contains aggregated counts of NYC cyclosporiasis cases, one
+row per pair of dates:
+* `reference_date`: diagnosis date (date the specimen that tested positive was collected)
+* `report_date`: date the first positive laboratory result was received
+* `count`: number of NYC residents with that diagnosis date and report date
 
-These counts are a point-in-time snapshot as of 2026-10-01.
+The file covers diagnosis dates from January 1, 2023 to August 31, 2026, as extracted on
+October 1, 2026.
+
+## Glossary
+* **Reporting delay:** days from diagnosis to report.
+* **As-of date:** the last day whose reports are used.
+* **7-day total:** cases diagnosed in the 7 days ending on a given date.
+* **Horizon:** days between the end of a 7-day period and the as-of date: 0 (same week),
+  7 (1 week prior), 14, or 21.
+* **Eventual total:** a 7-day total that counts cases reported within 22 days of
+  diagnosis (provisional, used during the season) or 30 days (final, used after it).
+  Nowcasts are scored against it.
+* **Prediction interval (PI):** the range covering 50% or 80% of the nowcast's draws.
+* **WIS (weighted interval score):** a score for a nowcast's prediction intervals that
+  rewards narrow intervals and penalizes intervals that miss the eventual total. Lower
+  is better.
+* **MMWR week:** the standard Sunday–Saturday epidemiological week.
+* **In season:** May through August.
+* **Training and holdout seasons:** we chose the parameters using 2023–2025 and
+  evaluated them on 2026.
 
 ## License
 This project is licensed under the Apache License, Version 2.0. See the [LICENSE](LICENSE) file for details.
 
 ## Contact us
-You can comment on issues and we'll follow up as soon as we can.
+You can open an issue on this repository, and we'll follow up as soon as we can.
 Alternatively, you can contact the manuscript's corresponding author (sgreene4@health.nyc.gov).
 
 ## Communications disclaimer
