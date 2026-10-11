@@ -50,6 +50,9 @@ row per pair of dates:
 * `report_date`: date the first positive laboratory result was received
 * `count`: number of NYC residents with that diagnosis date and report date
 
+Dates are in YYYY-MM-DD format (e.g. 2023-01-02). Opening and re-saving the file in Excel
+can change them to another format, which the scripts will not read.
+
 The counts were aggregated from the NYC Health Department's case surveillance data. The
 file covers diagnosis dates from January 1, 2023 to August 31, 2026, as extracted on
 October 1, 2026. To run the scripts on another file in the same format, change
