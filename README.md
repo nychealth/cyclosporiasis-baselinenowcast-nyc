@@ -10,7 +10,7 @@ This repository accompanies a manuscript (in preparation).
 We used R 4.3.2 and the package versions below. To reproduce our results exactly,
 install `baselinenowcast` 0.2.0 and `scoringutils` 2.3.0.
 ```r
-install.packages(c("data.table", "ggplot2", "remotes"))         # we used 1.18.6.1, 4.0.3
+install.packages(c("data.table", "ggplot2", "remotes"))         # we used data.table 1.18.6.1 and ggplot2 4.0.3
 remotes::install_version("baselinenowcast", version = "0.2.0")
 remotes::install_version("scoringutils", version = "2.3.0")
 install.packages("gifski")   # optional, for the animated flipbook (we used 1.32.0.2)
@@ -67,7 +67,7 @@ October 1, 2026. To run the scripts on another file in the same format, change
 * **Eventual total:** a 7-day total that counts cases reported within 22 days of
   diagnosis (provisional, used during the season) or 30 days (final, used after it).
   Nowcasts are scored against it.
-* **Prediction interval (PI):** the range covering 50% or 80% of the nowcast's draws.
+* **Prediction interval (PI):** the range covering 50% or 80% of the nowcast's simulated values.
 * **WIS (weighted interval score):** a score for a nowcast's prediction intervals that
   rewards narrow intervals and penalizes intervals that miss the eventual total. Lower
   is better.
