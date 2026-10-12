@@ -4,7 +4,7 @@ Code and aggregated data to nowcast cyclosporiasis cases in New York City (NYC) 
 [baselinenowcast](https://CRAN.R-project.org/package=baselinenowcast) R package.
 This repository accompanies a manuscript (in preparation).
 
-<img width="708" height="278" alt="image" src="https://github.com/user-attachments/assets/d5ade21d-1eaa-417a-bcde-f4e7597b70cb" />
+<img width="1317" height="465" alt="image" src="https://github.com/user-attachments/assets/ac17ba4e-c60e-4a82-926c-9056375ed21d" />
 
 ## Requirements
 We used R 4.3.2 and the package versions below. To reproduce our results exactly,
@@ -25,14 +25,15 @@ install.packages("gifski")   # optional, for the animated flipbook (we used 1.32
    nowcast, the seasonal figure, and the performance flipbook.
 5. Run the other scripts in this order:
    * `cyc_descriptive_figures.R`: seasonality, day-of-week, and reporting-delay figures.
-   * `cyc_parameter_sweep.R`: compares 20 parameter settings. This takes most of a day.
-     It saves its results to `sweep_grid_draws.rds`. If that file exists, the script
-     loads it instead of re-running. The chosen setting is already in the configuration,
-     so you can skip this script.
+   * `cyc_parameter_sweep.R`: compares 20 parameter settings. This can take several
+     hours, so we recommend running it overnight. It saves its results to
+     `sweep_grid_draws.rds`. If that file exists, the script loads it instead of
+     re-running. The chosen setting is already in the configuration, so you can skip
+     this script.
    * `cyc_evaluation.R`: evaluates the chosen setting on the 2023–2025 seasons and
-     compares 2026 with them. The first run takes about an hour. It saves its results to
-     `cyc_fit_cache.rds`, and later runs reuse them unless the data, settings, or code
-     change.
+     compares 2026 with them. The first run can take an hour or more. It saves its
+     results to `cyc_fit_cache.rds`, and later runs reuse them unless the data,
+     settings, or code change.
 
 Within each script, run everything above the `RUN` line once, then run the steps in
 order. Figures and tables appear in the R session. To save a figure, use the
