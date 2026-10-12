@@ -4,7 +4,7 @@ Code and aggregated data to nowcast cyclosporiasis cases in New York City (NYC) 
 [baselinenowcast](https://CRAN.R-project.org/package=baselinenowcast) R package.
 This repository accompanies a manuscript (in preparation).
 
-<img width="708" height="278" alt="image" src="https://github.com/user-attachments/assets/d5ade21d-1eaa-417a-bcde-f4e7597b70cb" />
+<img width="1317" height="465" alt="image" src="https://github.com/user-attachments/assets/ac17ba4e-c60e-4a82-926c-9056375ed21d" />
 
 ## Requirements
 We used R 4.3.2 and the package versions below. To reproduce our results exactly,
