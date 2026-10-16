@@ -30,7 +30,7 @@ suppressWarnings(suppressMessages(library(data.table)))
 CFG <- list(
   # ---- Each run ----
   # To reproduce the brief:
-  data_file = "data/cyc_counts_nyc.csv",
+  data_file = "cyc_counts_nyc.csv",
   asof      = as.Date("2026-07-14"),
   # Routine run on the server:
   # data_file = NULL,
