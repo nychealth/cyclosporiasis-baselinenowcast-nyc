@@ -1,3 +1,10 @@
+# Load libraries
+library(data.table)
+library(ggplot2)
+library(remotes)
+library(baselinenowcast)
+library(scoringutils)
+library(gifski)
 # =============================================================================
 # Weekly nowcast of cyclosporiasis cases:
 #   aggregated counts (reference_date, report_date, count)

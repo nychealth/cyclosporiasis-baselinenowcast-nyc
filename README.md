@@ -17,10 +17,10 @@ install.packages("gifski")   # optional, for the animated flipbook (we used 1.32
 ```
 
 ## Reproducing the analysis
-1. Download this repository (Code → Download ZIP) and unzip it.
-2. Set the unzipped folder as R's working directory (in RStudio: Session → Set Working
+1. Download this repository (Code → Download ZIP) and unzip it, or clone the repository (`git clone https://github.com/nychealth/cyclosporiasis-baselinenowcast-nyc.git`)
+2. Set the folder as R's working directory (in RStudio: Session → Set Working
    Directory → Choose Directory).
-3. Install the packages listed under Requirements.
+3. Install the packages listed under Requirements. <!-- Noting this doesn't load them, need calls to `library({package})`. I have added these in `cyc_nowcast.R` --> 
 4. Run `cyc_nowcast.R`. It sets the configuration, loads the data, and produces the
    nowcast, the seasonal figure, and the performance flipbook.
 5. Run the other scripts in this order:
