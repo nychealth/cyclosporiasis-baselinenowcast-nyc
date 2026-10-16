@@ -23,6 +23,7 @@ install.packages("gifski")   # optional, for the animated flipbook (we used 1.32
 3. Install the packages listed under Requirements. <!-- Noting this doesn't load them, need calls to `library({package})`. I have added these in `cyc_nowcast.R` --> 
 4. Run `cyc_nowcast.R`. It sets the configuration, loads the data, and produces the
    nowcast, the seasonal figure, and the performance flipbook.
+   <!-- This assumes you have data in `data/` but the current GitHub repo doesn't include the data. That is fine for now, but we will want to either add the data if we are making the data public or make clear in the README that this won't run because we aren't able to make the data public. --> 
 5. Run the other scripts in this order:
    * `cyc_descriptive_figures.R`: seasonality, day-of-week, and reporting-delay figures.
    * `cyc_parameter_sweep.R`: compares 20 parameter settings. This can take several
