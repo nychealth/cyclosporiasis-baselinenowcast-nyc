@@ -96,10 +96,13 @@ if (!exists("CFG") || !exists(".cyc_asof_draws"))
 # season_only = TRUE limits the tables to in-season periods.
 # `standard` is "provisional" (cfg$eventual_days_provisional, the default) or "final"
 # (cfg$eventual_days_final). Weeks not yet that old are not scored.
+# report_bands gives the lower bounds of the bands of cases reported so far used in
+# by_reported_band. The publishing floor is always added as a bound.
 validate_cyc <- function(fit_history, cfg, years,
                          levels = .pi_levels(cfg),
                          season_months = cfg$season_months, season_only = FALSE,
-                         standard = c("provisional", "final")) {
+                         standard = c("provisional", "final"),
+                         report_bands = c(5L, 10L, 15L, 20L)) {
   standard <- match.arg(standard)
   lv <- .pi_levels(list(pi_levels = levels)); p <- .pi_pct(lv)
   d <- as.data.table(copy(fit_history))
@@ -212,6 +215,35 @@ validate_cyc <- function(fit_history, cfg, years,
     w <- scored[, .(n_withheld = sum(.withheld)), by = horizon]
     merge(p, w, by = "horizon", all.x = TRUE)[order(horizon)]
   }
+
+  # ---- Same-week accuracy by cases reported so far -----------------------------
+  # Checks the publishing floor (cfg$min_obs_nowcast). For each band of cases reported
+  # by the as-of date, the nowcast's accuracy, and the error of the reported count,
+  # which is what the display shows when it withholds the nowcast. bias_pct is as in
+  # by_horizon_published. rel_wis is WIS divided by the eventual total (at least 1).
+  rb <- scored[horizon == 0L]
+  by_reported_band <- data.table()
+  if (nrow(rb)) {
+    lb <- sort(unique(c(0L, as.integer(report_bands), if (.mo > 0L) .mo)))
+    lab <- c(ifelse(diff(lb) == 1L, as.character(head(lb, -1L)),
+                    sprintf("%d-%d", head(lb, -1L), lb[-1L] - 1L)),
+             sprintf("%d+", tail(lb, 1L)))
+    rb[, band := cut(observed, c(lb, Inf), right = FALSE, labels = lab)]
+    by_reported_band <- rb[, .(
+        n               = .N,
+        n_withheld      = sum(.withheld),
+        median_eventual = median(eventual),
+        ci              = round(100 * mean(cover_in),  1),
+        co              = round(100 * mean(cover_out), 1),
+        bias_pct        = round(100 * (exp(mean(log(pmax(nowcast, 1) /
+                                                 pmax(eventual, 1)))) - 1), 1),
+        mae_nowcast     = round(mean(abs(nowcast - eventual)), 2),
+        mae_reported    = round(mean(abs(observed - eventual)), 2),
+        rel_wis         = round(mean(wis / pmax(eventual, 1)), 2),
+        pi_width        = round(mean(hi_out - lo_out), 1)),
+      by = band][order(band)]
+    setnames(by_reported_band, c("ci", "co"), c(nm_in, nm_out))
+  }
   # Phase by horizon. by_horizon pools the phases and by_season_phase covers horizon 0
   # only. A pattern that depends on both shows up only here.
   by_phase_horizon <- data.table()
@@ -254,6 +286,7 @@ validate_cyc <- function(fit_history, cfg, years,
        scores      = scored[, .(asof, week_ending, horizon, epiyear, observed, nowcast, eventual,
                                 lo_out, hi_out, wis, wis_log)],
        by_horizon_published = by_horizon_published,
+       by_reported_band = by_reported_band,
        by_weekday_error = by_weekday_error,
        by_season_phase = by_season_phase,
        by_phase_horizon = by_phase_horizon,
@@ -396,6 +429,32 @@ wis_table <- function(val) {
     `Overprediction`           = sh(w$overprediction),
     `Underprediction`          = sh(w$underprediction),
     check.names = FALSE, stringsAsFactors = FALSE)
+}
+
+# ---- Publishing floor table: validate_cyc()$by_reported_band formatted for the
+# report. One row per band of cases reported by the as-of date, same-week horizon.
+reported_band_table <- function(val) {
+  b <- as.data.table(val$by_reported_band)
+  if (!nrow(b)) return(data.frame())
+  p  <- .pi_pct(.pi_levels(list(pi_levels = val$levels)))
+  fp <- function(x) ifelse(x == round(x), sprintf("%.0f%%", x), sprintf("%.1f%%", x))
+  out <- data.frame(
+    `Cases reported by the as-of date` = as.character(b$band),
+    `Same-week nowcasts (n)`           = as.character(b$n),
+    `Withheld by the display`          = ifelse(b$n_withheld == b$n, "Yes",
+                                         ifelse(b$n_withheld == 0L, "No", "Some")),
+    `Median eventual total`            = sprintf("%g", b$median_eventual),
+    a = fp(b[[sprintf("cover%d_pct", p[1])]]),
+    c = fp(b[[sprintf("cover%d_pct", p[2])]]),
+    `Nowcast bias`                     = sprintf("%+.0f%%", b$bias_pct),
+    `Mean absolute error, nowcast (cases)`        = sprintf("%.1f", b$mae_nowcast),
+    `Mean absolute error, reported count (cases)` = sprintf("%.1f", b$mae_reported),
+    `Mean WIS / eventual total`        = sprintf("%.2f", b$rel_wis),
+    d = sprintf("%.1f", b$pi_width),
+    check.names = FALSE, stringsAsFactors = FALSE)
+  names(out)[5:6] <- sprintf("%d%% prediction interval coverage (target ~%d%%)", p, p)
+  names(out)[11]  <- sprintf("Mean %d%% prediction interval width (cases)", p[2])
+  out
 }
 
 # ---- WIS figure: WIS decomposition by horizon (stacked bars, lower is better).
@@ -971,6 +1030,14 @@ print(val_tr$by_year_horizon)     # the coverage, by season
 ## with by_horizon. If n_withheld is large, good numbers here may only mean the hard
 ## periods were withheld, and the brief should say so.
 print(val_tr$by_horizon_published)
+## Same-week horizon by cases reported so far, to check the publishing floor
+## (CFG$min_obs_nowcast). The reported count's error is what readers get when the
+## nowcast is withheld. A floor is supported where the nowcast is biased or no more
+## accurate than the reported count. Daily as-of dates overlap, so n overstates the
+## evidence.
+print(val_tr$by_reported_band)
+reported_band_table(val_tr)
+# for_word(reported_band_table(val_tr))   # to paste into Word
 ## Mean WIS and its parts, in cases. Dispersion is the prediction interval width.
 ## Overprediction and underprediction measure how far the eventual total falls below
 ## or above the prediction intervals.
@@ -996,6 +1063,8 @@ print(val_tr$by_phase_horizon)    # the same, by phase and horizon
 val_all <- validate_cyc(fit_cyc$history, CFG, years = c(CFG$train_years, CFG$holdout_year),
                         season_only = TRUE, standard = "final")
 rev <- plot_season_review(dt_cyc, val_all, CFG); rev$plot; print_caption(rev)
+# The publishing floor check (as in Step 2) for every season, at the final standard.
+reported_band_table(val_all)
 # ggplot2::ggsave("cyc_season_review.png", rev$plot, width = 9, height = 12, dpi = 130)
 # Post-season flipbook: one nowcast per week of the season against the final eventual
 # totals (one model call per frame).
