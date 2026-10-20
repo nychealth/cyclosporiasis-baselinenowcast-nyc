@@ -13,7 +13,7 @@ install `baselinenowcast` 0.2.0 and `scoringutils` 2.3.0.
 install.packages(c("data.table", "ggplot2", "remotes"))         # we used data.table 1.18.6.1 and ggplot2 4.0.3
 remotes::install_version("baselinenowcast", version = "0.2.0")
 remotes::install_version("scoringutils", version = "2.3.0")
-install.packages("gifski")   # optional, for the animated flipbook (we used 1.32.0.2)
+install.packages("gifski")   # for the animated flipbook (we used 1.32.0.2)
 ```
 
 ## Reproducing the analysis

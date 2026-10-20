@@ -80,6 +80,14 @@ CFG <- list(
   # is scored only once it is that old. The provisional total is available during the
   # season. The final total is used after the season and includes late reports beyond
   # max_delay, which the model does not see.
+  # I see why there are two cut-offs for including final counts, to separate what 
+  # the model got wrong and what the model couldn't have estimated because it was 
+  # restricted, but I am not sure this distinction makes sense to use 22 days to choose
+  # model specification parameters but 30 days to do the final evaluation. 
+  # I would slightly argue for having these be the same, with a preference for 
+  # keeping it at the max delay (evaluates what the model could have predicted). 
+  # Also, now that we have used the past seasons for parameter sweeping, I am
+  # not sure we need different versions, so could argue for using 30 throughout. 
   eventual_days_provisional = 22L,
   eventual_days_final       = 30L,
 
@@ -256,6 +264,10 @@ read_cyc_counts <- function(path) {
 # For each horizon h, totals the 7 days ending h days before `asof`. Returns the cases
 # reported by `asof`, the nowcast, its prediction intervals, and the 23 quantiles used
 # for WIS, all taken from the per-draw 7-day totals.
+# Noting that this doesn't restrict as of to within the max delay window -- meaning 
+# it is slightly different to what the model is seeing (which would only be counts within 
+# the max delay, as part of the reporting triangle). This could lead to a plot
+# where the "preliminary data" is not the minimum. 
 .cyc_extract_horizons <- function(dd, dt, cfg, asof) {
   lv <- .pi_levels(cfg)
   q  <- c((1 - lv[1]) / 2, 1 - (1 - lv[1]) / 2,
