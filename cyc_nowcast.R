@@ -157,8 +157,9 @@ read_cyc_counts <- function(path) {
 .cyc_horizons <- function(cfg) 7L * (seq_len(ceiling(cfg$max_delay / 7)) - 1L)
 
 # Builds one daily reporting triangle for the whole record, with zeros on days with no
-# cases. Each past-date nowcast trims it to its as-of date.
-.cyc_full_triangle <- function(dt, cfg) {
+# cases. Each past-date nowcast trims it to its as-of date. The triangle runs to `end`
+# or the latest report date, whichever is later. A nowcast passes its as-of date as `end`.
+.cyc_full_triangle <- function(dt, cfg, end = NULL) {
   stopifnot(requireNamespace("baselinenowcast", quietly = TRUE))
   md <- as.integer(cfg$max_delay)
   w  <- dt[report_date >= reference_date]
@@ -168,8 +169,13 @@ read_cyc_counts <- function(path) {
   if (!nrow(agg)) return(NULL)
 
   # Adds a zero row for each day with no cases. as_reporting_triangle() builds its rows
-  # from the dates present, and a missing day would shorten the triangle.
-  span <- seq(min(dt$reference_date), max(dt$reference_date), by = "day")
+  # from the dates present, and a missing day would shorten the triangle. The rows run
+  # to the as-of date (or the latest report date), not the latest diagnosis date. Days
+  # at the end with no cases reported yet then keep a row, with NA for the delays not
+  # yet observed. .cyc_snapshot() relies on the last row being the last day of
+  # reporting when it blanks reports made after the as-of date.
+  end  <- if (is.null(end)) max(dt$report_date) else max(as.Date(end), max(dt$report_date))
+  span <- seq(min(dt$reference_date), end, by = "day")
   gap  <- setdiff(as.integer(span), as.integer(agg$reference_date))
   if (length(gap)) {
     gd  <- as.Date(gap, origin = "1970-01-01")
@@ -232,7 +238,7 @@ read_cyc_counts <- function(path) {
 # whole-record triangle once and pass it in as `rt_full`. Otherwise it is built here.
 .cyc_asof_draws <- function(dt, cfg, asof, draws_fn = .bnc_daily_draws,
                             rt_full = NULL) {
-  if (is.null(rt_full)) rt_full <- .cyc_full_triangle(dt, cfg)
+  if (is.null(rt_full)) rt_full <- .cyc_full_triangle(dt, cfg, end = asof)
   snap <- .cyc_snapshot(rt_full, asof)
   snap <- .trim_to_recent(snap, .hist_rows(cfg))
   if (is.null(snap) || !nrow(snap)) return(NULL)
@@ -367,7 +373,7 @@ cyc_asof <- function(cfg, today = Sys.Date()) {
 # Finds out why the model produced no draws as of `asof`. .cyc_asof_draws() returns
 # only NULL on failure, and this repeats the call with a few draws to get the error.
 .why_no_nowcast <- function(dt, cfg, asof, draws_fn = .bnc_daily_draws, rt_full = NULL) {
-  if (is.null(rt_full)) rt_full <- .cyc_full_triangle(dt, cfg)
+  if (is.null(rt_full)) rt_full <- .cyc_full_triangle(dt, cfg, end = asof)
   snap <- .trim_to_recent(.cyc_snapshot(rt_full, asof), .hist_rows(cfg))
   if (is.null(snap) || !nrow(snap)) return("the as-of date is before the start of the record")
   msg <- .with_seed(1L, tryCatch({
