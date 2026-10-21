@@ -78,16 +78,11 @@ CFG <- list(
   # ---- Evaluation (changing either rebuilds the cache) ----
   # A week's eventual total counts reports up to this many days after diagnosis. A week
   # is scored only once it is that old. The provisional total is available during the
-  # season. The final total is used after the season and includes late reports beyond
-  # max_delay, which the model does not see.
-  # I see why there are two cut-offs for including final counts, to separate what 
-  # the model got wrong and what the model couldn't have estimated because it was 
-  # restricted, but I am not sure this distinction makes sense to use 22 days to choose
-  # model specification parameters but 30 days to do the final evaluation. 
-  # I would slightly argue for having these be the same, with a preference for 
-  # keeping it at the max delay (evaluates what the model could have predicted). 
-  # Also, now that we have used the past seasons for parameter sweeping, I am
-  # not sure we need different versions, so could argue for using 30 throughout. 
+  # season (the real-time evaluation example, pretending we were making a nowcast on July 14th, 2026
+  # and evaluating its performance thus far in the season). 
+  # The final total (30 days) is used after the season and includes late reports beyond
+  # max_delay, which the model does not see. This is because with the benefit of
+  # hindsight we realized we had delays beyond 2026 in our data. 
   eventual_days_provisional = 22L,
   eventual_days_final       = 30L,
 
