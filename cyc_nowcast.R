@@ -82,7 +82,7 @@ CFG <- list(
   # and evaluating its performance thus far in the season). 
   # The final total (30 days) is used after the season and includes late reports beyond
   # max_delay, which the model does not see. This is because with the benefit of
-  # hindsight we realized we had delays beyond 2026 in our data. 
+  # hindsight we realized we had delays beyond 22 days in our data. 
   eventual_days_provisional = 22L,
   eventual_days_final       = 30L,
 
