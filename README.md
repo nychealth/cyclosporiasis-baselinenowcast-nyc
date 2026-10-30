@@ -117,8 +117,8 @@ order, rerunning each step after changing the settings it informs:
 
 Set the rest by judgment:
 * `pi_levels`: the prediction interval levels to report.
-* `draws`: the number of simulated values per nowcast. More draws give steadier
-  prediction intervals but take longer.
+* `draws`: the number of simulated values per nowcast. More draws reduce simulation noise
+  in the prediction intervals but take longer.
 * `seed`: fixes the random draws, so reruns give the same results.
 
 ## Glossary
