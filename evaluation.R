@@ -17,7 +17,8 @@ suppressWarnings(suppressMessages({ library(scoringutils); library(patchwork) })
 
 # Past nowcasts. For each past as-of date, one model call gives every horizon as the
 # display would have shown it then. Stores the weekday of the as-of date.
-# validate_cyc() converts it to the run day.
+# validate_cyc() converts it to the run day. As-of dates whose nowcast failed are
+# returned, with the reason, in the "dropped" attribute.
 .cyc_horizon_history <- function(dt, cfg, draws_fn = .bnc_daily_draws) {
   md <- cfg$max_delay; sf <- cfg$scale_factor
   # The first as-of date with enough history to nowcast.
@@ -25,7 +26,13 @@ suppressWarnings(suppressMessages({ library(scoringutils); library(patchwork) })
   first <- min(dt$reference_date) + hist_days
   last  <- max(dt$report_date)
   asof_dates <- seq(as.Date(first), as.Date(last), by = "day")
-  message(sprintf("Reconstructing past nowcasts over %d as-of dates (%s to %s)...",
+  # Only in-season periods are scored, so only as-of dates with at least one in-season
+  # period among their horizons are nowcast.
+  hz <- .cyc_horizons(cfg)
+  asof_dates <- asof_dates[vapply(seq_along(asof_dates), function(i)
+    any(.in_season(asof_dates[i] - hz, cfg)), logical(1))]
+  if (!length(asof_dates)) stop("no as-of dates with an in-season period to nowcast.")
+  message(sprintf("Reconstructing past nowcasts over %d in-season as-of dates (%s to %s)...",
                   length(asof_dates), min(asof_dates), max(asof_dates)))
   rt_full <- .cyc_full_triangle(dt, cfg)     # built once and trimmed to each as-of date
   out <- lapply(asof_dates, function(a) {
@@ -37,7 +44,25 @@ suppressWarnings(suppressMessages({ library(scoringutils); library(patchwork) })
     hh[, `:=`(asof = a, asof_wday = as.integer(format(a, "%w")))]
     hh
   })
-  rbindlist(out)
+  # A failed model call returns NULL, which would drop the date from every score. Each
+  # such date is kept with the reason the model gave.
+  res <- rbindlist(out)
+  dropped <- data.table(asof = asof_dates[vapply(out, is.null, logical(1))])
+  if (nrow(dropped))
+    dropped[, reason := vapply(seq_along(asof), function(i)
+      .why_no_nowcast(dt, cfg, asof[i], draws_fn, rt_full = rt_full), character(1))]
+  setattr(res, "dropped", dropped)
+  res
+}
+
+# Warns when any as-of date gave no nowcast. Those dates are missing from every score.
+.warn_dropped <- function(fit) {
+  d <- fit$dropped_asof
+  if (is.null(d) || !nrow(d)) return(invisible())
+  warning(sprintf("%d as-of date(s) gave no nowcast and are missing from the scores (%s%s). ",
+                  nrow(d), paste(.us_date(head(d$asof, 5L)), collapse = ", "),
+                  if (nrow(d) > 5L) ", ..." else ""),
+          "See fit$dropped_asof for the reasons.", call. = FALSE)
 }
 
 # WIS (Bracher et al. 2021) and its parts from scoringutils, one row per value of y.
@@ -536,6 +561,7 @@ get_cyc_fit <- function(dt, cfg, rebuild = FALSE, cache_file = "past_nowcasts.rd
                  isTRUE(all.equal(cached[[k]], key[[k]], check.attributes = FALSE)), logical(1))]
     if (!length(changed)) {
       message("Using cached past nowcasts (", cache_file, ").")
+      .warn_dropped(cached)
       return(cached)
     }
     show <- function(x) if (is.null(x)) "none" else paste(x, collapse = "/")
@@ -551,6 +577,7 @@ get_cyc_fit <- function(dt, cfg, rebuild = FALSE, cache_file = "past_nowcasts.rd
   message("Rebuilding the past nowcasts (the slow step)...")
   .mt   <- .tally_messages(.cyc_horizon_history(dt, cfg, draws_fn))
   hist  <- .mt$value
+  dropped <- attr(hist, "dropped")
   .print_msg_tally(.mt$tally)
   # Both eventual totals. Weeks old enough for the provisional total (max_delay days) are
   # kept, and `eventual` (the final total) stays NA until the week is eventual_days_final
@@ -559,9 +586,11 @@ get_cyc_fit <- function(dt, cfg, rebuild = FALSE, cache_file = "past_nowcasts.rd
   hist  <- merge(hist, tr_rt, by = "week_ending")
   hist  <- merge(hist, .cyc_eventual(dt, cfg, cfg$eventual_days_final), by = "week_ending", all.x = TRUE)
   hist  <- .add_season(hist, cfg)                 # mark in-season rows
-  fit   <- c(list(history = hist, horizons = .cyc_horizons(cfg), season_months = cfg$season_months),
+  fit   <- c(list(history = hist, dropped_asof = dropped, horizons = .cyc_horizons(cfg),
+                  season_months = cfg$season_months),
              key)
   saveRDS(fit, cache_file)
+  .warn_dropped(fit)
   fit
 }
 
