@@ -1,8 +1,8 @@
-# Evaluating and communicating baseline nowcasting methods applied to cyclosporiasis case counts
+# Baseline Nowcasting to Monitor Cyclosporiasis in New York City, 2026
 
 Code and aggregated data to nowcast cyclosporiasis cases in New York City (NYC) using the
 [baselinenowcast](https://CRAN.R-project.org/package=baselinenowcast) R package.
-This repository accompanies a manuscript (in preparation).
+This repository accompanies the manuscript of the same name (in preparation).
 
 The scripts take daily case counts by reference date and report date and can be used to:
 * nowcast the recent weekly totals of a seasonal disease, with prediction intervals, each
@@ -15,7 +15,6 @@ The scripts take daily case counts by reference date and report date and can be 
 By default they reproduce the manuscript's results for NYC. To apply them to other data,
 see [Using your own data](#using-your-own-data).
 
-<img width="968" height="375" alt="image" src="https://github.com/user-attachments/assets/407a5d8c-e185-4137-8d63-073c463a4273" />
 
 ## Requirements
 We used R 4.3.2 and the package versions below. To reproduce our results exactly,
@@ -39,23 +38,28 @@ install.packages("gifski")   # optional, for the animated flipbook (we used 1.32
    * `descriptive_figures.R`: seasonality, day-of-week, and reporting-delay figures.
    * `parameter_sweep.R`: compares 20 parameter settings. This can take several
      hours, so we recommend running it overnight. It saves its results to
-     `parameter_sweep.rds`. If that file exists, the script loads it instead of
-     re-running. The chosen setting is already in the configuration, so you can skip
-     this script.
+     `parameter_sweep.rds` and loads that file on later runs. If the data, settings, or
+     code have changed since, it stops and asks you to move or delete the file, then
+     re-run. The chosen setting is already in the configuration, so you can skip this
+     script.
    * `evaluation.R`: evaluates the chosen setting on the 2023–2025 seasons,
      compares 2026 with them, and shows each week's 2026 nowcast against the final
      totals (the post-season flipbook). The first run can take an hour or more. It
      saves its results to `past_nowcasts.rds`, and later runs reuse them unless the
-     data, settings, code, or baselinenowcast version change.
+     data, settings, code, or baselinenowcast version change. It warns about any as-of
+     dates where no nowcast could be made, and lists them with the reason in
+     `fit_cyc$dropped_asof`.
 
 Within each script, run everything above the `RUN` line once, then run the steps in
 order. Figures and tables appear in the R session. To save a figure, use the
 commented-out save line under it.
 
 By default, the scripts nowcast as of July 14, 2026, the date used in the manuscript,
-using only reports received by then. To nowcast as of another date, change `asof` in the
-configuration (`NULL` means yesterday). The random draws are seeded, so reruns give
-the same results.
+using only reports received by then. To nowcast as of another date in our data, change
+`asof` in the configuration to a date no later than August 31, 2026. For routine runs on
+current data, set `asof`, `record_end`, and `reports_through` to `NULL` (the commented
+lines under "Routine run" in the configuration). `asof = NULL` means yesterday. The
+random draws are seeded, so reruns give the same results.
 
 ## Data
 `cyc_counts_nyc.csv` contains aggregated counts of NYC cyclosporiasis cases, one
@@ -68,8 +72,9 @@ Dates are in YYYY-MM-DD format (e.g. 2023-01-02). Opening and re-saving the file
 can change them to another format, which the scripts will not read.
 
 The counts were aggregated from the NYC Health Department's case surveillance data. The
-file covers diagnosis dates from January 1, 2023 to August 31, 2026, as extracted on
-October 1, 2026.
+file covers diagnosis dates from January 1, 2023 to August 31, 2026, and reports received
+through September 30, 2026 (extracted October 1, 2026). The configuration states both
+cutoffs (`record_end` and `reports_through`).
 
 ## Using your own data
 These scripts require input data at daily resolution. Weekly or monthly input data are
@@ -79,9 +84,11 @@ Most settings in the configuration were chosen from our data. Choose your own in
 order, rerunning each step after changing the settings it informs:
 1. **Your data.** Point `data_file` to your counts, or set `data_file = NULL` and create
    `dt_cyc` in the R session before running `nowcast.R`. `dt_cyc` is a data frame with
-   the same three columns as the CSV. Set `record_start` to the first reference date
+   the same three columns as the CSV. Set `record_start` to the first diagnosis date
    your data cover, and set `disease` and `jurisdiction`, which figure titles use
-   ("`disease` cases among `jurisdiction` residents").
+   ("`disease` cases among `jurisdiction` residents"). If your data stop at a diagnosis
+   date but include later reports, set `record_end` to the last diagnosis date and
+   `reports_through` to the last report date they cover. Otherwise set both to `NULL`.
 2. **Seasons.** Set `train_years` to the complete seasons used to choose settings and
    `holdout_year` to the season held out to test them.
 3. **Descriptive figures** (`descriptive_figures.R`):
@@ -115,7 +122,7 @@ that do not depend on the data.
   (same week), 7 (1 week prior), and so on up to `max_delay` (0 to 21 days with our
   settings).
 * **Eventual total:** a 7-day total that counts cases reported within `max_delay` days of
-  the reference date (provisional, used during the season) or `eventual_days_final` days
+  diagnosis (provisional, used during the season) or `eventual_days_final` days
   (final, used after it), 22 and 30 days with our settings. Nowcasts are scored against it.
 * **Prediction interval (PI):** the range covering a set share of the nowcast's simulated
   values (`pi_levels`: 50% and 80% with our settings).
@@ -125,7 +132,8 @@ that do not depend on the data.
 * **Week of the year:** the standard Sunday–Saturday epidemiological (MMWR) week, numbered
   from the start of the year. The scripts group daily data into these weeks. To use another
   week definition, adapt `.mmwr_week()`, `.mmwr_year()`, and `.mmwr_week_ending()`.
-* **In season:** May through August (`season_months` in the configuration).
+* **In season:** May through August (`season_months` in the configuration). The evaluation
+  covers nowcasts made in these months, for 7-day periods ending in them.
 * **Training and holdout seasons:** we chose the parameters using 2023–2025 and
   evaluated them on 2026.
 
