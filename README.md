@@ -4,7 +4,7 @@ Code and aggregated data to nowcast cyclosporiasis cases in New York City (NYC) 
 [baselinenowcast](https://CRAN.R-project.org/package=baselinenowcast) R package.
 This repository accompanies the manuscript of the same name (in preparation).
 
-![Recent 7-day totals of cyclosporiasis cases in New York City with nowcasts and 50% and 80% prediction intervals, compared with the three prior seasons](seasonal_nowcast.png)
+[screenshot]
 
 The scripts take daily case counts by reference date and report date and can be used to:
 * nowcast the recent 7-day totals of a seasonal disease, with prediction intervals, each
