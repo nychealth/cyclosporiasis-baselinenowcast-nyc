@@ -115,8 +115,11 @@ order, rerunning each step after changing the settings it informs:
    smallest count at which the nowcast is closer to the eventual total than the reported
    count.
 
-The rest (`pi_levels`, `draws`, `seed`, and the figure settings) are reporting choices
-that do not depend on the data.
+Set the rest by judgment:
+* `pi_levels`: the prediction interval levels to report.
+* `draws`: the number of simulated values per nowcast. More draws give steadier
+  prediction intervals but take longer.
+* `seed`: fixes the random draws, so reruns give the same results.
 
 ## Glossary
 * **Reporting delay:** days from diagnosis to report.
