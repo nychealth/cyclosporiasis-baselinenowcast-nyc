@@ -41,28 +41,22 @@ install.packages("gifski")   # optional, for the animated flipbook (we used 1.32
    * `descriptive_figures.R`: seasonality, day-of-week, and reporting-delay figures.
    * `parameter_sweep.R`: compares 20 combinations of `scale_factor` and `prop_delay`.
      This can take several hours, so we recommend running it overnight. It saves its
-     results to `parameter_sweep.rds` and loads that file on later runs. If the data,
-     settings, or code have changed since, it stops and asks you to move or delete the
-     file, then re-run. The chosen setting is already in the configuration, so you can
-     skip this script.
+     results to `parameter_sweep.rds` and loads that file on later runs. The chosen
+     setting is already in the configuration, so you can skip this script.
    * `evaluation.R`: evaluates the chosen setting on the 2023–2025 seasons,
      compares 2026 with them, and shows each week's 2026 nowcast against the final
      totals (the post-season flipbook). The first run can take an hour or more. It
      saves its results to `past_nowcasts.rds`, and later runs reuse them unless the
-     data, settings, code, or baselinenowcast version change. It warns about any as-of
-     dates where no nowcast could be made, and lists them with the reason in
-     `fit_cyc$dropped_asof`.
+     data, settings, code, or baselinenowcast version change.
 
 Within each script, run everything above the `RUN` line once, then run the steps in
-order. Figures and tables appear in the R session. To save a figure, use the
-commented-out save line under it.
+order. Figures and tables appear in the R session.
 
 By default, the scripts nowcast as of July 14, 2026, the date used in the manuscript,
 using only reports received by then. To nowcast as of another date in our data, change
 `asof` in the configuration to a date no later than August 31, 2026. For routine runs on
 current data, set `asof`, `record_end`, and `reports_through` to `NULL` (the commented
-lines under "Routine run" in the configuration). `asof = NULL` means yesterday. The
-random draws are seeded, so reruns give the same results.
+lines under "Routine run" in the configuration). `asof = NULL` means yesterday.
 
 ## Data
 `cyc_counts_nyc.csv` contains aggregated counts of NYC cyclosporiasis cases, one
@@ -76,8 +70,7 @@ can change them to another format, which the scripts will not read.
 
 The counts were aggregated from the NYC Health Department's case surveillance data. The
 file covers diagnosis dates from January 1, 2023 to August 31, 2026, and reports received
-through September 30, 2026 (extracted October 1, 2026). The configuration states both
-cutoffs (`record_end` and `reports_through`).
+through September 30, 2026 (extracted October 1, 2026).
 
 ## Using your own data
 These scripts require input data at daily resolution. Weekly or monthly input data are
