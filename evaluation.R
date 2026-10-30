@@ -23,7 +23,9 @@ suppressWarnings(suppressMessages({ library(scoringutils); library(patchwork) })
   # The first as-of date with enough history to nowcast.
   hist_days <- (sf + 1L) * md + 7L * length(.cyc_horizons(cfg))
   first <- min(dt$reference_date) + hist_days
-  last  <- max(dt$report_date)
+  # The last as-of date is the last diagnosis date. Later dates would nowcast days with no
+  # diagnoses in the data, while later reports still count toward the eventual totals.
+  last  <- min(max(dt$reference_date), max(dt$report_date))
   asof_dates <- seq(as.Date(first), as.Date(last), by = "day")
   message(sprintf("Reconstructing past nowcasts over %d as-of dates (%s to %s)...",
                   length(asof_dates), min(asof_dates), max(asof_dates)))
