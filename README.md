@@ -16,7 +16,7 @@ The scripts take daily case counts by reference date and report date and can be 
 By default they reproduce the manuscript's results for NYC. To apply them to other data,
 see [Using your own data](#using-your-own-data).
 
-[screenshot]
+<img width="968" height="375" alt="image" src="https://github.com/user-attachments/assets/407a5d8c-e185-4137-8d63-073c463a4273" />
 
 ## Requirements
 We used R 4.3.2 and the package versions below. To reproduce our results exactly,
