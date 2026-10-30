@@ -5,16 +5,18 @@ Code and aggregated data to nowcast cyclosporiasis cases in New York City (NYC) 
 This repository accompanies the manuscript of the same name (in preparation).
 
 The scripts take daily case counts by reference date and report date and can be used to:
-* nowcast the recent weekly totals of a seasonal disease, with prediction intervals, each
+* nowcast the recent 7-day totals of a seasonal disease, with prediction intervals, each
   day in season;
-* choose the nowcasting settings (maximum reporting delay, training window, and season)
-  from past seasons;
+* choose settings from past seasons, including the months treated as in season, the
+  maximum reporting delay, the amount of past data the model trains on (`scale_factor`),
+  and the share of it used to estimate the reporting delay (`prop_delay`);
 * evaluate the nowcasts retrospectively, by reconstructing what would have been nowcast
   on each past date and scoring it against the eventual totals.
 
 By default they reproduce the manuscript's results for NYC. To apply them to other data,
 see [Using your own data](#using-your-own-data).
 
+[screenshot]
 
 ## Requirements
 We used R 4.3.2 and the package versions below. To reproduce our results exactly,
@@ -33,15 +35,16 @@ install.packages("gifski")   # optional, for the animated flipbook (we used 1.32
    Directory → Choose Directory).
 3. Install the packages listed under Requirements.
 4. Run `nowcast.R`. It sets the configuration, loads the data, and produces the
-   nowcast, the seasonal figure, and the performance flipbook.
+   nowcast, the seasonal figure, and a flipbook comparing recent past nowcasts with their
+   eventual totals.
 5. Run the other scripts in this order:
    * `descriptive_figures.R`: seasonality, day-of-week, and reporting-delay figures.
-   * `parameter_sweep.R`: compares 20 parameter settings. This can take several
-     hours, so we recommend running it overnight. It saves its results to
-     `parameter_sweep.rds` and loads that file on later runs. If the data, settings, or
-     code have changed since, it stops and asks you to move or delete the file, then
-     re-run. The chosen setting is already in the configuration, so you can skip this
-     script.
+   * `parameter_sweep.R`: compares 20 combinations of `scale_factor` and `prop_delay`.
+     This can take several hours, so we recommend running it overnight. It saves its
+     results to `parameter_sweep.rds` and loads that file on later runs. If the data,
+     settings, or code have changed since, it stops and asks you to move or delete the
+     file, then re-run. The chosen setting is already in the configuration, so you can
+     skip this script.
    * `evaluation.R`: evaluates the chosen setting on the 2023–2025 seasons,
      compares 2026 with them, and shows each week's 2026 nowcast against the final
      totals (the post-season flipbook). The first run can take an hour or more. It
@@ -106,8 +109,9 @@ order, rerunning each step after changing the settings it informs:
 4. **Parameter sweep** (`parameter_sweep.R`): `scale_factor` and `prop_delay`, the
    setting with the lowest weighted interval score whose prediction interval coverage stays
    near its target (`fig_select`, Step 4, and `tab_settings`, Step 5).
-5. **Evaluation** (`evaluation.R`, Step 2): `min_obs_nowcast`, from
-   `reported_band_table(val_tr)`, the table of errors by cases reported so far. It is the
+5. **Evaluation** (`evaluation.R`, Step 2): `min_obs_nowcast`, the number of reported
+   cases below which the same-week nowcast is withheld. Choose it from
+   `reported_band_table(val_tr)`, the table of errors by cases reported so far: the
    smallest count at which the nowcast is closer to the eventual total than the reported
    count.
 
@@ -118,8 +122,8 @@ that do not depend on the data.
 * **Reporting delay:** days from diagnosis to report.
 * **As-of date:** the last day whose reports are used.
 * **7-day total:** cases diagnosed in the 7 days ending on a given date.
-* **Horizon:** days between the end of a 7-day period and the as-of date, in weeks: 0
-  (same week), 7 (1 week prior), and so on up to `max_delay` (0 to 21 days with our
+* **Horizon:** days between the end of a 7-day period and the as-of date, in steps of 7:
+  0 (same week), 7 (1 week prior), and so on up to `max_delay` (0 to 21 days with our
   settings).
 * **Eventual total:** a 7-day total that counts cases reported within `max_delay` days of
   diagnosis (provisional, used during the season) or `eventual_days_final` days
