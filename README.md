@@ -106,14 +106,18 @@ Load the data in `nowcast.R` and check the case count and dates it prints.
 * `train_years`: the past seasons used to choose the model settings.
 * `max_delay`: the delay by which 99% of cases in the training seasons were reported,
   from the reporting-completeness curve (`f3`, the 0.99 row of `f3$thresholds`). The
-  model leaves out reports that arrive after this delay.
+  nowcast estimates the cases reported within this many days of their reference date.
+  Reports that arrive later are left out.
 
 ### Choose the model settings (`parameter_sweep.R`)
 `scale_factor` sets how much past data the model is trained on, and `prop_delay` sets the
-proportion of it used to estimate the reporting delay. The sweep compares 20 combinations
-on the training seasons. Choose the combination with the lowest weighted interval score
-among those whose 50% and 80% prediction intervals contain the eventual total close to
-50% and 80% of the time (`fig_select` and `tab_settings`).
+proportion of it used to estimate the reporting delay. The rest is used to estimate the
+nowcast's uncertainty, which determines how wide each prediction interval is. The sweep
+compares 20 combinations on the training seasons. Use `fig_select` and `tab_settings` to
+choose. First, look for combinations with a low weighted interval score, a measure of
+nowcast error (see the [Glossary](#glossary)). Among these, look for combinations where
+the 50% and 80% prediction intervals contained the eventual total about 50% and 80% of
+the time.
 
 ### Check performance on past seasons (`evaluation.R`)
 The script rebuilds the nowcast that would have been made on each in-season day, using
@@ -142,7 +146,7 @@ Set `holdout_year` to the season that just ended. Set `eventual_days_final` to a
 least as long as `max_delay` by which nearly all of that season's cases were reported,
 such as its 99% delay, read from the season's own reporting-completeness curve
 (`f3_ps$thresholds` in `descriptive_figures.R`). The evaluation then counts reports that
-arrive after `max_delay`, which the model leaves out. To evaluate the season's last 7-day
+arrive after `max_delay`, which the nowcast leaves out. To evaluate the season's last 7-day
 periods, `reports_through` must be at least this many days after `record_end`. Then run
 `evaluation.R` to compare the season's nowcasts with their eventual totals.
 
