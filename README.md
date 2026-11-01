@@ -4,7 +4,7 @@ Code and aggregated data to nowcast cyclosporiasis cases in New York City (NYC) 
 [baselinenowcast](https://CRAN.R-project.org/package=baselinenowcast) R package.
 This repository accompanies the manuscript of the same name (in preparation).
 
-[screenshot]
+<img width="968" height="375" alt="image" src="https://github.com/user-attachments/assets/407a5d8c-e185-4137-8d63-073c463a4273" />
 
 *Cases reported as of July 14, 2026 showed a misleading decline. The nowcast showed a
 second peak, consistent with the eventual counts.*
