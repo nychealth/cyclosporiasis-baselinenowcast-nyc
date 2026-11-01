@@ -21,6 +21,18 @@ report date and can be used to:
 The default settings reproduce the manuscript's results and figures. To apply the
 scripts to other data, see [Using your own data](#using-your-own-data).
 
+## Data
+`cyc_counts_nyc.csv` contains counts of NYC cyclosporiasis cases, aggregated from the NYC
+Health Department's case surveillance data. It covers diagnosis dates from January 1,
+2023 to August 31, 2026, and reports received through September 30, 2026 (extracted
+October 1, 2026). There is one row per pair of dates:
+* `reference_date`: diagnosis date (date the specimen that tested positive was collected).
+* `report_date`: date the first positive laboratory result was received.
+* `count`: number of NYC residents with that diagnosis date and report date.
+
+Dates are in YYYY-MM-DD format (for example, 2023-01-02). Re-saving the file in Excel
+can change the date format, and the scripts will then reject it.
+
 ## Reproducing the analysis
 Our analysis defines the cyclosporiasis season as May through August, chooses settings
 from the 2023–2025 seasons, and uses them to nowcast the 2026 season.
@@ -37,38 +49,26 @@ from the 2023–2025 seasons, and uses them to nowcast the 2026 season.
    install.packages("gifski")   # optional, for the animated flipbook (1.32.0.2)
    ```
 4. Run the scripts in this order. In each, run everything above the `RUN` line once,
-   then run the steps in order.
-   * `nowcast.R`: loads the settings and data, then produces the nowcast, a figure
+   then run its steps one at a time.
+   * `nowcast.R`: loads the settings and data, then makes the nowcast, a figure
      comparing this season's weekly counts and nowcasts with earlier seasons, and a
      flipbook of recent past nowcasts against their eventual totals.
    * `descriptive_figures.R`: makes seasonality, day-of-week, and reporting-delay figures.
    * `parameter_sweep.R`: compares 20 combinations to help you choose two model
      settings. It takes several hours and saves its results to `parameter_sweep.rds`,
-     which later runs load. You can skip it, since the chosen settings are already in
+     which later runs reuse. You can skip it, since the chosen settings are already in
      the configuration.
    * `evaluation.R`: evaluates the nowcasts for the 2023–2025 seasons and the 2026
-     season, compares 2026's reporting delays and accuracy with the earlier seasons, and
-     makes a post-season flipbook. The first run takes an hour or more. It saves its
-     results to `past_nowcasts.rds`, and later runs reuse them unless the data, settings,
-     code, or baselinenowcast version change.
+     season, compares the 2026 season's reporting delays and nowcast accuracy with the
+     earlier seasons, and makes a post-season flipbook. The first run takes an hour or
+     more. It saves its results to `past_nowcasts.rds`, and later runs reuse them unless
+     the data, settings, code, or baselinenowcast version change.
 
 By default, the scripts nowcast as of July 14, 2026, the date used in the manuscript,
 using only reports received by then. To nowcast as of another date in our data, set
-`asof` in the configuration to a date from April 20, 2023 to August 31, 2026. April 20
-is the first date with enough past data to train the model. For daily nowcasts on current
-data, see [Real-time daily nowcasting](#real-time-daily-nowcasting).
-
-## Data
-`cyc_counts_nyc.csv` contains counts of NYC cyclosporiasis cases, aggregated from the NYC
-Health Department's case surveillance data. It covers diagnosis dates from January 1,
-2023 to August 31, 2026, and reports received through September 30, 2026 (extracted
-October 1, 2026). There is one row per pair of dates:
-* `reference_date`: diagnosis date (date the specimen that tested positive was collected).
-* `report_date`: date the first positive laboratory result was received.
-* `count`: number of NYC residents with that diagnosis date and report date.
-
-Dates are in YYYY-MM-DD format (for example, 2023-01-02). Re-saving the file in Excel
-can change the date format, and the scripts will then reject it.
+`asof` in the configuration to a date from April 20, 2023 (the first date with enough
+past data to train the model) to August 31, 2026. For daily nowcasts on current data, see
+[Real-time daily nowcasting](#real-time-daily-nowcasting).
 
 ## Using your own data
 Most settings in the configuration (`CFG`, at the top of `nowcast.R`) were chosen from
@@ -87,6 +87,13 @@ the settings chosen before it. After changing a setting, run the `CFG` block aga
   for example "diagnosis date") for the figure text.
 
 Load the data in `nowcast.R` and check the case count and dates it prints.
+
+### Choose settings by judgment (`nowcast.R`)
+* `pi_levels`: the prediction interval levels to report (for example, 50% and 80%).
+* `draws`: the number of values the model simulates for each nowcast (for example,
+  1,000). The nowcast and its prediction intervals are summaries of these values. More
+  draws make them more precise but take longer.
+* `seed`: makes the simulated values repeatable, so reruns give the same results.
 
 ### Describe your data (`descriptive_figures.R`)
 * `season_months`: the months you treat as in season. Some diseases have a standard
@@ -126,12 +133,12 @@ their eventual totals:
   because the nowcast is less accurate than the reported count.
 
 ### Real-time daily nowcasting (`nowcast.R`)
-Set `asof`, `record_end`, and `reports_through` to `NULL` (the commented lines under
-"Routine run" in `CFG`), then run `nowcast.R` each day in season. Each run nowcasts as of
-yesterday, using the reports received through yesterday.
+Set `asof`, `record_end`, and `reports_through` to `NULL` (under "Routine run" in
+`CFG`), then run `nowcast.R` each day in season. Each run nowcasts as of yesterday,
+using the reports received through yesterday.
 
 ### After the season (`evaluation.R`)
-Set `holdout_year` to the season you nowcast. Set `eventual_days_final` to a delay at
+Set `holdout_year` to the season that just ended. Set `eventual_days_final` to a delay at
 least as long as `max_delay` by which nearly all of that season's cases were reported,
 such as its 99% delay, read from the season's own reporting-completeness curve
 (`f3_ps$thresholds` in `descriptive_figures.R`). The evaluation then counts reports that
@@ -139,17 +146,10 @@ arrive after `max_delay`, which the model leaves out. To evaluate the season's l
 periods, `reports_through` must be at least this many days after `record_end`. Then run
 `evaluation.R` to compare the season's nowcasts with their eventual totals.
 
-### Other settings
-Set these by judgment:
-* `pi_levels`: the prediction interval levels to report (for example, 50% and 80%).
-* `draws`: the number of simulated values per nowcast (for example, 1,000). More draws
-  reduce simulation noise in the prediction intervals but take longer.
-* `seed`: fixes the random draws, so reruns give the same results.
-
 ## Glossary
 * **7-day total:** cases with reference dates in the 7 days ending on a given date.
 * **As-of date:** the last report date used, and the last day of the most recent
-  7-day period nowcast.
+  7-day period in the nowcast.
 * **Coverage:** how often a prediction interval contains the eventual total.
 * **Eventual total:** a 7-day total that counts cases reported within `max_delay` days of
   the reference date (provisional, used during the season) or `eventual_days_final` days
@@ -163,8 +163,8 @@ Set these by judgment:
   eventual total about 80% of the time.
 * **Reporting delay:** days from reference date to report date.
 * **Training and holdout seasons:** the past seasons used to choose the settings
-  (`train_years`), and the season nowcast in real time and evaluated after it ends
-  (`holdout_year`).
+  (`train_years`), and the season whose nowcasts are made in real time and evaluated
+  after it ends (`holdout_year`).
 * **Week of the year:** the standard Sunday–Saturday epidemiological (MMWR) week, numbered
   from the start of the year. The weekly figures use these weeks. To use another week
   definition, adapt `.mmwr_week()`, `.mmwr_year()`, and `.mmwr_week_ending()`.
