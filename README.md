@@ -22,8 +22,8 @@ The default settings reproduce the manuscript's results and figures. To apply th
 scripts to other data, see [Using your own data](#using-your-own-data).
 
 ## Data
-`cyc_counts_nyc.csv` contains counts of NYC cyclosporiasis cases, aggregated from the NYC
-Health Department's case surveillance data. It covers diagnosis dates from January 1,
+`cyc_counts_nyc.csv` contains aggregated counts of cyclosporiasis cases from the NYC
+Health Department's surveillance data. It covers diagnosis dates from January 1,
 2023 to August 31, 2026, and reports received through September 30, 2026 (extracted
 October 1, 2026). There is one row per pair of dates:
 * `reference_date`: diagnosis date (date the specimen that tested positive was collected).
@@ -76,11 +76,11 @@ our data. To choose your own, work through the stages below in order, since each
 the settings chosen before it. After changing a setting, run the `CFG` block again.
 
 ### Load your data (`nowcast.R`)
+* Start your data a few months before the first season you want to evaluate, since each
+  nowcast is trained on past data.
 * Format your daily counts with the same three columns as ours (see [Data](#data)), and
   point `data_file` to them. Every row's `report_date` must be on or after its
   `reference_date`.
-* Start your data a few months before the first season you want to evaluate, since each
-  nowcast is trained on past data.
 * Set `record_start`, `record_end`, and `reports_through` to the first and last
   reference dates and the last report date your data cover.
 * Set `disease`, `jurisdiction`, and `reference_label` (the name of your reference date,
@@ -97,10 +97,10 @@ Load the data in `nowcast.R` and check the case count and dates it prints.
 
 ### Describe your data (`descriptive_figures.R`)
 * `season_months`: the months you treat as in season. Some diseases have a standard
-  surveillance season, such as October through March for respiratory diseases.
-  Otherwise, the seasonality figure (`f1`) shows weekly counts across all years of your
-  data to help you decide. A season may cross the new year, as `c(10L, 3L)` does, and
-  each season is then named by the year it starts. For a disease without a seasonal
+  surveillance season, such as October through mid-May for influenza in the United
+  States. Otherwise, the seasonality figure (`f1`) shows weekly counts across all years
+  of your data to help you decide. A season may cross the new year, as `c(10L, 5L)`
+  does, and each season is then named by the year it starts. For a disease without a seasonal
   pattern, set `season_months = NULL`. Every date is then in season, and seasons are
   calendar years.
 * `train_years`: the past seasons used to choose the model settings.
@@ -122,15 +122,15 @@ their eventual totals:
 * `val_tr$by_horizon` and `val_tr$by_year_horizon`: how often the 50% and 80% prediction
   intervals contained the eventual total, by horizon and by season. These show how
   reliable the nowcast is for recent weeks.
+* `reported_band_table(val_tr)`: the accuracy of the nowcast and of the reported count for
+  weeks with each number of cases reported so far. Use it to set `min_obs_nowcast`, the
+  number of reported cases below which the nowcast for the most recent week is withheld
+  because the nowcast is less accurate than the reported count.
 * `fig_cov_wis`: prediction interval coverage and the weighted interval score by horizon,
   with the score split into interval width (dispersion), over-prediction, and
   under-prediction.
 * `fig_runday`: accuracy by the day of the week the nowcast is run, which shows the days
   to avoid.
-* `reported_band_table(val_tr)`: the accuracy of the nowcast and of the reported count for
-  weeks with each number of cases reported so far. Use it to set `min_obs_nowcast`, the
-  number of reported cases below which the nowcast for the most recent week is withheld
-  because the nowcast is less accurate than the reported count.
 
 ### Real-time daily nowcasting (`nowcast.R`)
 Set `asof`, `record_end`, and `reports_through` to `NULL` (under "Routine run" in
