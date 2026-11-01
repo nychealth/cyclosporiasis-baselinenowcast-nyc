@@ -1,7 +1,8 @@
 # Baseline Nowcasting to Monitor Cyclosporiasis in New York City, 2026
 
-Code and aggregated data to nowcast cyclosporiasis cases in New York City (NYC) using the
-[baselinenowcast](https://CRAN.R-project.org/package=baselinenowcast) R package.
+Code and aggregated data to nowcast cyclosporiasis cases in New York City (NYC) with the
+[baselinenowcast](https://CRAN.R-project.org/package=baselinenowcast) R package, to
+account for reporting delays.
 This repository accompanies the manuscript of the same name (in preparation).
 
 [screenshot]
@@ -15,14 +16,14 @@ report date and can be used to:
 * evaluate past nowcasts, rebuilt from the reports available on each past date and
   compared with the cases eventually reported;
 * nowcast a seasonal disease's recent 7-day totals and their prediction intervals each
-  day in season, to account for reporting delays.
+  day in season.
 
 The default settings reproduce the manuscript's results and figures. To apply the
 scripts to other data, see [Using your own data](#using-your-own-data).
 
 ## Reproducing the analysis
 Our analysis defines the cyclosporiasis season as May through August, chooses settings
-from the 2023–2025 seasons, and tests them on 2026.
+from the 2023–2025 seasons, and uses them to nowcast the 2026 season.
 
 1. Download this repository (Code → Download ZIP, then unzip it) or clone it with Git.
 2. Set the repository folder as R's working directory (in RStudio: Session → Set Working
@@ -35,22 +36,21 @@ from the 2023–2025 seasons, and tests them on 2026.
    remotes::install_version("scoringutils", version = "2.3.0")
    install.packages("gifski")   # optional, for the animated flipbook (1.32.0.2)
    ```
-4. Run `nowcast.R`. In each script, run everything above the `RUN` line once, then run
-   the steps in order. `nowcast.R` loads the settings and data, then produces the
-   nowcast, a figure comparing this season's weekly counts and nowcasts with earlier
-   seasons, and a flipbook of recent past nowcasts against their eventual totals.
-5. Run the other scripts in this order:
-   * `descriptive_figures.R`: seasonality, day-of-week, and reporting-delay figures.
-   * `parameter_sweep.R`: compares 20 combinations of the model settings
-     `scale_factor` and `prop_delay`. It takes several hours, so run it overnight. It
-     saves its results to `parameter_sweep.rds` and loads that file on later runs. You
-     can skip this script, since the chosen settings are already in the configuration.
-   * `evaluation.R`: evaluates the chosen settings on the 2023–2025 seasons. It then
-     evaluates the 2026 season the same way, compares its reporting delays and nowcast
-     accuracy with the earlier seasons, and shows each week's 2026 nowcast against the
-     eventual totals in a post-season flipbook. The first run can take an hour or more.
-     It saves its results to `past_nowcasts.rds`, and later runs reuse them unless the
-     data, settings, code, or baselinenowcast version change.
+4. Run the scripts in this order. In each, run everything above the `RUN` line once,
+   then run the steps in order.
+   * `nowcast.R`: loads the settings and data, then produces the nowcast, a figure
+     comparing this season's weekly counts and nowcasts with earlier seasons, and a
+     flipbook of recent past nowcasts against their eventual totals.
+   * `descriptive_figures.R`: makes seasonality, day-of-week, and reporting-delay figures.
+   * `parameter_sweep.R`: compares 20 combinations to help you choose two model
+     settings. It takes several hours and saves its results to `parameter_sweep.rds`,
+     which later runs load. You can skip it, since the chosen settings are already in
+     the configuration.
+   * `evaluation.R`: evaluates the nowcasts for the 2023–2025 seasons and the 2026
+     season, compares 2026's reporting delays and accuracy with the earlier seasons, and
+     makes a post-season flipbook. The first run takes an hour or more. It saves its
+     results to `past_nowcasts.rds`, and later runs reuse them unless the data, settings,
+     code, or baselinenowcast version change.
 
 By default, the scripts nowcast as of July 14, 2026, the date used in the manuscript,
 using only reports received by then. To nowcast as of another date in our data, set
@@ -104,14 +104,14 @@ Load the data in `nowcast.R` and check the case count and dates it prints.
 ### Choose the model settings (`parameter_sweep.R`)
 `scale_factor` sets how much past data the model is trained on, and `prop_delay` sets the
 proportion of it used to estimate the reporting delay. The sweep compares 20 combinations
-on the training seasons and takes several hours. Choose the combination with the lowest
-weighted interval score among those whose 50% and 80% prediction intervals contain the
-eventual total close to 50% and 80% of the time (`fig_select` and `tab_settings`).
+on the training seasons. Choose the combination with the lowest weighted interval score
+among those whose 50% and 80% prediction intervals contain the eventual total close to
+50% and 80% of the time (`fig_select` and `tab_settings`).
 
 ### Check performance on past seasons (`evaluation.R`)
 The script rebuilds the nowcast that would have been made on each in-season day, using
-only the reports available then. This takes an hour or more. It then compares the
-training seasons' nowcasts with their eventual totals:
+only the reports available then. It then compares the training seasons' nowcasts with
+their eventual totals:
 * `val_tr$by_horizon` and `val_tr$by_year_horizon`: how often the 50% and 80% prediction
   intervals contained the eventual total, by horizon and by season. These show how
   reliable the nowcast is for recent weeks.
