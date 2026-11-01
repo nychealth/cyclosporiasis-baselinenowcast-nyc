@@ -9,8 +9,8 @@ This repository accompanies the manuscript of the same name (in preparation).
 The scripts take daily case counts by reference date and report date and can be used to:
 * nowcast a seasonal disease's recent 7-day totals and their prediction intervals each
   day in season;
-* choose settings from past seasons, including the months treated as in season, the
-  maximum reporting delay, the amount of past data used for model training
+* choose settings from past seasons, including the months when the disease is considered
+  in season, the maximum reporting delay, the amount of past data used for model training
   (`scale_factor`), and the proportion of it used to estimate the reporting delay
   (`prop_delay`);
 * evaluate past nowcasts, rebuilt from the reports available on each past date and scored
@@ -19,23 +19,25 @@ The scripts take daily case counts by reference date and report date and can be 
 The default script settings reproduce the manuscript's results and figures. To apply the
 scripts to other data, see [Using your own data](#using-your-own-data).
 
-## Requirements
-We used R 4.3.2 and the package versions below. The scripts need `ggplot2` 4.0 or later.
-```r
-install.packages(c("data.table", "ggplot2", "patchwork", "remotes"))   # data.table 1.18.6.1, ggplot2 4.0.3, patchwork 1.3.2
-remotes::install_version("baselinenowcast", version = "0.2.0")
-remotes::install_version("scoringutils", version = "2.3.0")
-install.packages("gifski")   # optional, for the animated flipbook (1.32.0.2)
-```
-
 ## Reproducing the analysis
+Our analysis defines the cyclosporiasis season as May through August, chooses settings
+from the 2023–2025 seasons, and tests them on 2026.
+
 1. Download this repository (Code → Download ZIP, then unzip it) or clone it with Git.
 2. Set the repository folder as R's working directory (in RStudio: Session → Set Working
    Directory → Choose Directory).
-3. Install the packages listed under Requirements.
-4. Run `nowcast.R`. It loads the settings and data, then produces the current nowcast, a
-   figure comparing this season's weekly counts and nowcasts with earlier seasons, and a
-   flipbook of recent past nowcasts against their eventual totals.
+3. Install the packages. We used R 4.3.2 and the package versions below. The scripts need
+   `ggplot2` 4.0 or later.
+   ```r
+   install.packages(c("data.table", "ggplot2", "patchwork", "remotes"))   # data.table 1.18.6.1, ggplot2 4.0.3, patchwork 1.3.2
+   remotes::install_version("baselinenowcast", version = "0.2.0")
+   remotes::install_version("scoringutils", version = "2.3.0")
+   install.packages("gifski")   # optional, for the animated flipbook (1.32.0.2)
+   ```
+4. Run `nowcast.R`. In each script, run everything above the `RUN` line once, then run
+   the steps in order. `nowcast.R` loads the settings and data, then produces the current
+   nowcast, a figure comparing this season's weekly counts and nowcasts with earlier
+   seasons, and a flipbook of recent past nowcasts against their eventual totals.
 5. Run the other scripts in this order:
    * `descriptive_figures.R`: seasonality, day-of-week, and reporting-delay figures.
    * `parameter_sweep.R`: compares 20 combinations of `scale_factor` and `prop_delay`.
@@ -49,23 +51,18 @@ install.packages("gifski")   # optional, for the animated flipbook (1.32.0.2)
      to `past_nowcasts.rds`, and later runs reuse them unless the data, settings, code, or
      baselinenowcast version change.
 
-Within each script, run everything above the `RUN` line once, then run the steps in
-order.
-
 By default, the scripts nowcast as of July 14, 2026, the date used in the manuscript,
 using only reports received by then. To nowcast as of another date in our data, set
 `asof` in the configuration to a date from April 20, 2023 to August 31, 2026. April 20
 is the first date with the amount of past data that our `scale_factor` and `max_delay`
-require. For routine runs on current data, set `asof`, `record_end`, and
-`reports_through` to `NULL` (the commented lines under "Routine run" in the
-configuration). `asof = NULL` means yesterday.
-
-Our analysis treats May through August as the season, chooses settings from the
-2023–2025 seasons, and tests them on 2026.
+require. For daily nowcasts on current data, see
+[Real-time daily nowcasting](#real-time-daily-nowcasting).
 
 ## Data
-`cyc_counts_nyc.csv` contains aggregated counts of NYC cyclosporiasis cases, one
-row per pair of dates:
+`cyc_counts_nyc.csv` contains counts of NYC cyclosporiasis cases, aggregated from the NYC
+Health Department's case surveillance data. It covers diagnosis dates from January 1,
+2023 to August 31, 2026, and reports received through September 30, 2026 (extracted
+October 1, 2026). There is one row per pair of dates:
 * `reference_date`: diagnosis date (date the specimen that tested positive was collected)
 * `report_date`: date the first positive laboratory result was received
 * `count`: number of NYC residents with that diagnosis date and report date
@@ -73,66 +70,70 @@ row per pair of dates:
 Dates are in YYYY-MM-DD format (for example, 2023-01-02). Re-saving the file in Excel
 can change the date format, and the scripts will then reject it.
 
-The counts were aggregated from the NYC Health Department's case surveillance data. The
-file covers diagnosis dates from January 1, 2023 to August 31, 2026, and reports received
-through September 30, 2026 (extracted October 1, 2026).
-
 ## Using your own data
-Most settings in the configuration were chosen from our data. Choose your own in the
-order below, since each step uses the settings chosen before it. After changing a
-setting, run the configuration block again before the next step.
-1. **Your data.**
-   * Point `data_file` to your own file of daily counts, or set `data_file = NULL` and
-     create `dt_cyc` in the R session before running `nowcast.R`. `dt_cyc` is a data frame
-     with the same three columns as the CSV. Every row's `report_date` must be on or after
-     its `reference_date`.
-   * Set `record_start`, `record_end`, and `reports_through` to the first and last
-     reference dates and the last report date your data cover. For data that run through
-     yesterday, set `record_end` and `reports_through` to `NULL`. Start your data well
-     before the first season you want to evaluate. A nowcast uses
-     `scale_factor × max_delay` days of past data, counting the as-of date. Our selected
-     settings require 110 days, while the largest setting in the parameter sweep requires
-     132 days.
-   * Step 1 of `nowcast.R` prints what proportion of cases were reported on their own
-     reference date, as baselinenowcast 0.2.0 requires at least one such case, other than
-     on the most recent day, in the days it uses to estimate the reporting delay (the most
-     recent `prop_delay × scale_factor × max_delay` days, which is 77 with our settings).
-   * Set `disease` and `jurisdiction` for the figure titles ("`disease` cases among
-     `jurisdiction` residents"), and `reference_label` to the name of your reference date
-     for the figure text (for example, "diagnosis date").
-2. **Seasons.** Set `train_years` to the complete seasons used to choose settings. Set
-   `holdout_year` to a season held out to test them, usually the current one.
-   `evaluation.R` scores it after the season ends. For a disease without a season, set
-   `season_months = NULL`. Every date is then in season, and `train_years` and
-   `holdout_year` are calendar years. A year the data cover in part is scored on the
-   dates they cover.
-3. **Descriptive figures** (`descriptive_figures.R`):
-   * `season_months`: from the seasonality figure (`f1`, Step 2), the months when weekly
-     counts are high enough to model. A season may cross the new year. For example,
-     `c(10L, 3L)` runs from October through March, and seasons are then named by the
-     year they start (`train_years` and `holdout_year` use that year).
-   * `max_delay`: from the reporting-completeness curve (`f3`, Step 4), the delay by which
-     99% of cases have been reported (the 0.99 row of `f3$thresholds`). Later reports are
-     not modeled.
-4. **Parameter sweep** (`parameter_sweep.R`): `scale_factor` and `prop_delay`. Choose the
-   combination with the lowest weighted interval score whose prediction interval coverage
-   stays near its target (`fig_select`, Step 4, and `tab_settings`, Step 5).
-5. **Evaluation** (`evaluation.R`):
-   * `min_obs_nowcast` (Step 2): the number of reported cases below which the same-week
-     nowcast is withheld. Choose the smallest count at which the nowcast is closer to the
-     eventual total than the reported count (`reported_band_table(val_tr)`). In our
-     data, the count chosen from the 2023–2025 seasons was too low for 2026.
-   * `eventual_days_final`: a delay at least as long as `max_delay`, read from the
-     evaluated season's own completeness curve after the season ends (`f3_ps` in
-     `descriptive_figures.R`, Step 4). Choose a delay by which nearly all of that
-     season's cases were reported, such as its 99% delay (`f3_ps$thresholds`). Post-season
-     scores then count the very late reports, which the model omits. To score a season's
-     last periods, `reports_through` must be at least this many days after `record_end`.
+Most settings in the configuration (`CFG`, at the top of `nowcast.R`) were chosen from
+our data. To choose your own, work through the stages below in order, since each uses
+the settings chosen before it. After changing a setting, run the `CFG` block again.
 
-Set the rest by judgment:
-* `pi_levels`: the prediction interval levels to report.
-* `draws`: the number of simulated values per nowcast. More draws reduce simulation noise
-  in the prediction intervals but take longer.
+### Load your data (`nowcast.R`)
+* Format your daily counts with the same three columns as ours (see [Data](#data)), and
+  point `data_file` to them. Every row's `report_date` must be on or after its
+  `reference_date`.
+* Start your data a few months before the first season you want to evaluate, since each
+  nowcast is trained on past data.
+* Set `record_start`, `record_end`, and `reports_through` to the first and last
+  reference dates and the last report date your data cover. For a real-time nowcast,
+  with data through yesterday, set `record_end` and `reports_through` to `NULL`.
+* Set `disease`, `jurisdiction`, and `reference_label` (the name of your reference date,
+  for example "diagnosis date") for the figure text.
+
+Run Step 1 of `nowcast.R` and check the case count and dates it prints.
+
+### Describe your data (`descriptive_figures.R`)
+* `season_months`: the months you treat as in season. Some diseases have a standard
+  surveillance season, such as October through March for respiratory diseases.
+  Otherwise, the seasonality figure (`f1`, Step 2) shows weekly counts across the record
+  to help you decide. A season may cross the new year, as `c(10L, 3L)` does, and each
+  season is then named by the year it starts. For a disease without a seasonal pattern,
+  set `season_months = NULL`. Every date is then in season, and seasons are calendar years.
+* `train_years`: the past seasons used to choose the model settings.
+* `max_delay`: the delay by which 99% of cases in the training seasons were reported,
+  from the reporting-completeness curve (`f3`, Step 4, the 0.99 row of
+  `f3$thresholds`). The model leaves out reports that arrive after this delay.
+
+### Choose the model settings (`parameter_sweep.R`)
+`scale_factor` sets how much past data the model is trained on, and `prop_delay` sets the
+proportion of it used to estimate the reporting delay. The sweep scores 20 combinations
+on the training seasons and takes several hours. Choose the combination with the lowest
+weighted interval score whose prediction interval coverage stays near its target
+(`fig_select`, Step 4, and `tab_settings`, Step 5).
+
+### Check performance on past seasons (`evaluation.R`)
+* `min_obs_nowcast` (Step 2): the number of reported cases below which the same-week
+  nowcast is withheld, because with so few cases the nowcast is less accurate than the
+  reported count. `reported_band_table(val_tr)` compares the accuracy of the nowcast and
+  of the reported count at each number of reported cases.
+
+### Real-time daily nowcasting
+Set `asof`, `record_end`, and `reports_through` to `NULL` (the commented lines under
+"Routine run" in `CFG`), then run `nowcast.R` each day in season. Each run nowcasts as of
+yesterday, using the reports received through yesterday.
+
+### After the season
+Set `holdout_year` to the season you nowcast, and run Step 3 of `evaluation.R` to score
+its nowcasts against what was eventually reported.
+* `eventual_days_final`: a delay at least as long as `max_delay`, read from that season's
+  own completeness curve (`f3_ps` in `descriptive_figures.R`, Step 4). Choose a delay by
+  which nearly all of that season's cases were reported, such as its 99% delay
+  (`f3_ps$thresholds`). The season's scores then count the very late reports, which the
+  model leaves out. To score the season's last periods, `reports_through` must be at
+  least this many days after `record_end`.
+
+### Other settings
+Set these by judgment:
+* `pi_levels`: the prediction interval levels to report (for example, 50% and 80%).
+* `draws`: the number of simulated values per nowcast (for example, 1,000). More draws
+  reduce simulation noise in the prediction intervals but take longer.
 * `seed`: fixes the random draws, so reruns give the same results.
 
 ## Glossary
@@ -158,8 +159,9 @@ Set the rest by judgment:
   definition, adapt `.mmwr_week()`, `.mmwr_year()`, and `.mmwr_week_ending()`.
 * **In season:** the months set by `season_months`. The evaluation uses only nowcasts made
   in these months and 7-day periods that end in them.
-* **Training and holdout seasons:** the seasons used to choose the settings
-  (`train_years`) and the season held out to test them (`holdout_year`).
+* **Training and holdout seasons:** the past seasons used to choose the settings
+  (`train_years`), and the season nowcast in real time and evaluated after it ends
+  (`holdout_year`).
 
 ## License
 This project is licensed under the Apache License, Version 2.0. See the [LICENSE](LICENSE) file for details.
