@@ -6,7 +6,8 @@ This repository accompanies the manuscript of the same name (in preparation).
 
 [screenshot]
 
-The scripts take daily case counts by reference date and report date and can be used to:
+The scripts take daily case counts by reference date (for example, diagnosis date) and
+report date and can be used to:
 * nowcast a seasonal disease's recent 7-day totals and their prediction intervals each
   day in season;
 * choose settings from past seasons, including the months when the disease is considered
@@ -14,9 +15,9 @@ The scripts take daily case counts by reference date and report date and can be 
   (`scale_factor`), and the proportion of it used to estimate the reporting delay
   (`prop_delay`);
 * evaluate past nowcasts, rebuilt from the reports available on each past date and scored
-  against the eventual totals.
+  against the cases eventually reported.
 
-The default script settings reproduce the manuscript's results and figures. To apply the
+The default settings reproduce the manuscript's results and figures. To apply the
 scripts to other data, see [Using your own data](#using-your-own-data).
 
 ## Reproducing the analysis
@@ -35,7 +36,7 @@ from the 2023–2025 seasons, and tests them on 2026.
    install.packages("gifski")   # optional, for the animated flipbook (1.32.0.2)
    ```
 4. Run `nowcast.R`. In each script, run everything above the `RUN` line once, then run
-   the steps in order. `nowcast.R` loads the settings and data, then produces the current
+   the steps in order. `nowcast.R` loads the settings and data, then produces the
    nowcast, a figure comparing this season's weekly counts and nowcasts with earlier
    seasons, and a flipbook of recent past nowcasts against their eventual totals.
 5. Run the other scripts in this order:
@@ -46,7 +47,7 @@ from the 2023–2025 seasons, and tests them on 2026.
      since the chosen setting is already in the configuration.
    * `evaluation.R`: scores the chosen setting on the 2023–2025 seasons. It then scores the
      2026 season the same way, compares its reporting delays and nowcast accuracy with the
-     earlier seasons, and shows each week's 2026 nowcast against the final totals in a
+     earlier seasons, and shows each week's 2026 nowcast against the eventual totals in a
      post-season flipbook. The first run can take an hour or more. It saves its results
      to `past_nowcasts.rds`, and later runs reuse them unless the data, settings, code, or
      baselinenowcast version change.
@@ -54,8 +55,7 @@ from the 2023–2025 seasons, and tests them on 2026.
 By default, the scripts nowcast as of July 14, 2026, the date used in the manuscript,
 using only reports received by then. To nowcast as of another date in our data, set
 `asof` in the configuration to a date from April 20, 2023 to August 31, 2026. April 20
-is the first date with the amount of past data that our `scale_factor` and `max_delay`
-require. For daily nowcasts on current data, see
+is the first date with enough past data to train the model. For daily nowcasts on current data, see
 [Real-time daily nowcasting](#real-time-daily-nowcasting).
 
 ## Data
@@ -105,14 +105,25 @@ Run Step 1 of `nowcast.R` and check the case count and dates it prints.
 `scale_factor` sets how much past data the model is trained on, and `prop_delay` sets the
 proportion of it used to estimate the reporting delay. The sweep scores 20 combinations
 on the training seasons and takes several hours. Choose the combination with the lowest
-weighted interval score whose prediction interval coverage stays near its target
-(`fig_select`, Step 4, and `tab_settings`, Step 5).
+weighted interval score among those whose 50% and 80% prediction intervals contain the
+eventual total close to 50% and 80% of the time (`fig_select`, Step 4, and
+`tab_settings`, Step 5).
 
 ### Check performance on past seasons (`evaluation.R`)
-* `min_obs_nowcast` (Step 2): the number of reported cases below which the same-week
-  nowcast is withheld, because with so few cases the nowcast is less accurate than the
-  reported count. `reported_band_table(val_tr)` compares the accuracy of the nowcast and
-  of the reported count at each number of reported cases.
+Step 1 rebuilds the nowcast that would have been made on each in-season day, using only
+the reports available then. This takes an hour or more. Step 2 scores the training seasons'
+nowcasts against their eventual totals:
+* `val_tr$by_horizon` and `val_tr$by_year_horizon`: how often the 50% and 80% prediction
+  intervals contained the eventual total, by horizon and by season. These show how far to
+  trust each horizon.
+* `fig_cov_wis`: prediction interval coverage and the weighted interval score by horizon,
+  with the score split into interval width, over-prediction, and under-prediction.
+* `fig_runday`: accuracy by the day of the week the nowcast is run, which shows the days
+  to avoid.
+* `reported_band_table(val_tr)`: the accuracy of the nowcast and of the reported count at
+  each number of reported cases. Use it to set `min_obs_nowcast`, the number of reported
+  cases below which the same-week nowcast is withheld because the nowcast is less
+  accurate than the reported count.
 
 ### Real-time daily nowcasting
 Set `asof`, `record_end`, and `reports_through` to `NULL` (the commented lines under
@@ -120,14 +131,13 @@ Set `asof`, `record_end`, and `reports_through` to `NULL` (the commented lines u
 yesterday, using the reports received through yesterday.
 
 ### After the season
-Set `holdout_year` to the season you nowcast, and run Step 3 of `evaluation.R` to score
-its nowcasts against what was eventually reported.
-* `eventual_days_final`: a delay at least as long as `max_delay`, read from that season's
-  own completeness curve (`f3_ps` in `descriptive_figures.R`, Step 4). Choose a delay by
-  which nearly all of that season's cases were reported, such as its 99% delay
-  (`f3_ps$thresholds`). The season's scores then count the very late reports, which the
-  model leaves out. To score the season's last periods, `reports_through` must be at
-  least this many days after `record_end`.
+Set `holdout_year` to the season you nowcast. Set `eventual_days_final` to a delay at
+least as long as `max_delay` by which nearly all of that season's cases were reported,
+such as its 99% delay, read from the season's own reporting-completeness curve
+(`f3_ps$thresholds`, Step 4 of `descriptive_figures.R`). The scores then count reports
+that arrive after `max_delay`, which the model leaves out. To score the season's last
+7-day periods, `reports_through` must be at least this many days after `record_end`. Then run Step 3 of `evaluation.R` to score the
+season's nowcasts against what was eventually reported.
 
 ### Other settings
 Set these by judgment:
@@ -138,7 +148,7 @@ Set these by judgment:
 
 ## Glossary
 * **Reporting delay:** days from reference date to report date.
-* **As-of date:** the last day whose reports are used, and the last day of the most recent
+* **As-of date:** the last report date used, and the last day of the most recent
   7-day period nowcast.
 * **7-day total:** cases with reference dates in the 7 days ending on a given date.
 * **Horizon:** days between the end of a 7-day period and the as-of date: 0 (same week),
@@ -146,9 +156,10 @@ Set these by judgment:
 * **Eventual total:** a 7-day total that counts cases reported within `max_delay` days of
   the reference date (provisional, used during the season) or `eventual_days_final` days
   (final, used after it). Nowcasts are scored against it.
-* **Prediction interval (PI):** the central range of the nowcast's simulated 7-day totals,
-  with the same share of them above and below. An 80% PI runs from the 10th to the 90th
-  percentile and should contain the eventual total about 80% of the time.
+* **Prediction interval (PI):** the range holding the middle of the nowcast's simulated
+  7-day totals. An 80% PI runs from the 10th to the 90th percentile and should contain the
+  eventual total about 80% of the time.
+* **Coverage:** how often a prediction interval contains the eventual total.
 * **WIS (weighted interval score):** nowcast error, in cases, computed from 23 quantiles
   of the simulated 7-day totals. Lower is better. Each prediction interval formed by the
   quantiles is scored by its width, plus a penalty that grows with how far the eventual
