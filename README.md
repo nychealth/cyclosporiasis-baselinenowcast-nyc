@@ -124,8 +124,7 @@ The script rebuilds the nowcast that would have been made on each in-season day,
 only the reports available then. It then compares the training seasons' nowcasts with
 their eventual totals:
 * `val_tr$by_horizon` and `val_tr$by_year_horizon`: how often the 50% and 80% prediction
-  intervals contained the eventual total, by horizon and by season. These show how
-  reliable the nowcast is for recent weeks.
+  intervals contained the eventual total, by horizon and by season.
 * `reported_band_table(val_tr)`: the accuracy of the nowcast and of the reported count for
   weeks with each number of cases reported so far. Use it to set `min_obs_nowcast`, the
   number of reported cases below which the nowcast for the most recent week is withheld
@@ -162,9 +161,9 @@ periods, `reports_through` must be at least this many days after `record_end`. T
   week), 7 (1 week prior), and so on for each multiple of 7 less than `max_delay`.
 * **In season:** the months set by `season_months`. The evaluation uses only nowcasts made
   in these months and 7-day periods that end in them.
-* **Prediction interval (PI):** the range holding the middle of the nowcast's simulated
-  7-day totals. An 80% PI runs from the 10th to the 90th percentile and should contain the
-  eventual total about 80% of the time.
+* **Prediction interval (PI):** a range of likely values for the eventual total, taken
+  from the nowcast's simulated 7-day totals. An 80% PI runs from the 10th to the 90th
+  percentile of those totals and should contain the eventual total about 80% of the time.
 * **Reporting delay:** days from reference date to report date.
 * **Training and holdout seasons:** the past seasons used to choose the settings
   (`train_years`), and the season whose nowcasts are made in real time and evaluated
