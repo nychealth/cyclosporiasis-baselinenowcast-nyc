@@ -5,7 +5,7 @@ Code and aggregated data to nowcast cyclosporiasis cases in New York City (NYC) 
 account for reporting delays.
 This repository accompanies the manuscript of the same name (in preparation).
 
-<img width="968" height="375" alt="image" src="https://github.com/user-attachments/assets/407a5d8c-e185-4137-8d63-073c463a4273" />
+[screenshot]
 
 *Cases reported as of July 14, 2026 showed a misleading decline. The nowcast showed a
 second peak, consistent with the eventual counts.*
@@ -96,11 +96,11 @@ Load the data in `nowcast.R` and check the printed case count and dates.
 
 ### Choose settings by judgment (`nowcast.R`)
 * `pi_levels`: the two prediction interval levels to report (for example, 50% and 80%).
-  Table columns and figure labels are named for these levels. This README uses the names
-  for 50% and 80%, such as `cover80_pct`.
+  Table columns and figure labels are named for these levels.
 * `draws`: the number of values the model simulates for each nowcast (for example,
-  1,000). The nowcast and prediction intervals summarize these values. More
-  draws make the nowcast and prediction intervals more precise but take longer.
+  1,000). The nowcast is the median of these values, and the prediction intervals are
+  their percentiles. More draws make the median and percentiles more stable but take
+  longer.
 * `seed`: makes the simulated values repeatable, so reruns give the same results.
 
 ### Describe your data (`descriptive_figures.R`)
@@ -161,11 +161,9 @@ days after `record_end`. Then run `evaluation.R` to compare the season's nowcast
 their eventual totals.
 
 ### Before the next season
-Set `current_year` to the next season, and choose `past_years`, the past seasons used to
-choose the settings. Then repeat the stages from
-[Describe your data](#describe-your-data-descriptive_figuresr) through
-[Check performance on past seasons](#check-performance-on-past-seasons-evaluationr)
-before the season starts.
+Set `current_year` to the next season. Then repeat the stages from
+[Load your data](#load-your-data-nowcastr) through
+[Check performance on past seasons](#check-performance-on-past-seasons-evaluationr).
 
 ## Glossary
 * **7-day total:** cases with reference dates in the 7 days ending on a given date.
@@ -174,8 +172,7 @@ before the season starts.
 * **Coverage:** how often a prediction interval contains the eventual total.
 * **Eventual total:** a 7-day total that includes cases reported within `max_delay` days of
   the reference date (provisional, used to choose and check the settings) or
-  `eventual_days_final` days (final, used to evaluate a season after it ends). Nowcasts
-  are compared with the eventual total.
+  `eventual_days_final` days (final, used to evaluate nowcasts after a season ends).
 * **Horizon:** days between the end of a 7-day period and the as-of date, such as 0 (same
   week), 7 (1 week prior), and so on for each multiple of 7 less than `max_delay`.
 * **In season:** the months set by `season_months`. The evaluation uses only nowcasts made
