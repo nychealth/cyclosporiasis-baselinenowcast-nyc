@@ -2,7 +2,7 @@
 
 Code and aggregated data to nowcast cyclosporiasis cases in New York City (NYC) with the
 [baselinenowcast](https://CRAN.R-project.org/package=baselinenowcast) R package, to
-account for reporting delays.
+account for [reporting delays](#glossary).
 This repository accompanies the manuscript of the same name (in preparation).
 
 [screenshot]
@@ -12,10 +12,10 @@ second peak, consistent with the eventual counts.*
 
 The scripts take daily case counts by reference date (for example, diagnosis date) and
 report date, and support a yearly routine:
-* **Before the season,** choose settings from past seasons and check how nowcasts made
-  with those settings would have performed.
-* **During the season,** use those settings daily to nowcast recent 7-day totals and their
-  prediction intervals.
+* **Before the season,** choose settings from [past seasons](#glossary) and check how
+  nowcasts made with those settings would have performed.
+* **During the season,** use those settings daily to nowcast recent
+  [7-day totals](#glossary) and their [prediction intervals](#glossary).
 * **After the season,** evaluate how the nowcasts performed compared with the cases
   eventually reported.
 
@@ -50,13 +50,13 @@ evaluates the 2026 nowcasts after the season ends.
    remotes::install_version("scoringutils", version = "2.3.0")
    install.packages("gifski")   # optional, for the animated flipbook (1.32.0.2)
    ```
-4. Run the scripts in this order. In each, run everything above the `RUN` line once,
+4. Run the scripts in this order. In each script, run everything above the `RUN` line once,
    then run the script's steps one at a time. Below the `RUN` line, lines starting with
    `##` explain a step. A line starting with a single `#` is optional code, which runs once
    the `#` is removed.
    * `nowcast.R`: loads the settings and data, then makes the nowcast, a figure
-     comparing this season's weekly counts and nowcasts with earlier seasons, and a
-     flipbook of recent past nowcasts compared with their eventual totals.
+     comparing the current season's weekly counts and nowcasts with past seasons, and a
+     flipbook of recent past nowcasts compared with their [eventual totals](#glossary).
    * `descriptive_figures.R`: makes seasonality, day-of-week, and reporting-delay figures.
    * `parameter_sweep.R`: compares 20 combinations to help you choose two model
      settings. The sweep takes several hours and saves its results to
@@ -68,7 +68,7 @@ evaluates the 2026 nowcasts after the season ends.
      more. The script saves the past nowcasts to `past_nowcasts.rds`, and later runs
      reuse that file unless the data, settings, code, or baselinenowcast version change.
 
-By default, the scripts nowcast as of July 14, 2026, the date used in the manuscript,
+By default, the scripts nowcast [as of](#glossary) July 14, 2026, the date used in the manuscript,
 using only reports received by then. To nowcast as of another date in our data, set
 `asof` in the configuration to a date from April 20, 2023 (the first date with the
 amount of past data the settings require) to August 31, 2026. For daily nowcasts on
@@ -77,7 +77,8 @@ current data, see [Real-time daily nowcasting](#real-time-daily-nowcasting-nowca
 ## Using your own data
 Most settings in the configuration (`CFG`, at the top of `nowcast.R`) were chosen from
 our data. To choose your own, work through the stages below in order, since each stage
-uses the settings chosen in earlier stages. After changing a setting, run the `CFG` block again.
+uses the settings chosen in earlier stages. After changing a setting, run the `CFG` block
+again.
 
 ### Load your data (`nowcast.R`)
 * Start your data a few months before your earliest past season. The scripts nowcast
@@ -103,7 +104,7 @@ Load the data in `nowcast.R` and check the printed case count and dates.
 * `seed`: makes the simulated values repeatable, so reruns give the same results.
 
 ### Describe your data (`descriptive_figures.R`)
-* `season_months`: the months you treat as in season. Some diseases have a standard
+* `season_months`: the months you treat as [in season](#glossary). Some diseases have a standard
   surveillance season, such as October through mid-May for influenza in the United
   States. Otherwise, the seasonality figure (`f1`) shows weekly counts across all years
   of your data to help you decide. A season may cross the new year, as `c(10L, 5L)`
@@ -122,9 +123,9 @@ and `prop_delay` sets the proportion of that past data used to estimate the repo
 delay. The rest is used to estimate the nowcast's uncertainty, which determines how wide
 each prediction interval is. The sweep compares 20 combinations on the past seasons. Use
 `fig_select` and `tab_settings` to choose. First, look for combinations with a low
-`Mean WIS` (the weighted interval score, a measure of nowcast error defined in the
-[Glossary](#glossary)). Among these, look for combinations whose `50% PI coverage (%)`
-and `80% PI coverage (%)` columns are near 50 and 80.
+`Mean WIS` (the [weighted interval score](#glossary), a measure of nowcast error). Among
+these, look for combinations whose `50% PI coverage (%)` and `80% PI coverage (%)`
+columns are near 50 and 80. Then set `scale_factor` and `prop_delay` in `CFG`.
 
 ### Check performance on past seasons (`evaluation.R`)
 The script rebuilds the nowcast that would have been made on each in-season day, using
@@ -132,12 +133,13 @@ only the reports available then, and compares the past seasons' nowcasts with th
 eventual totals:
 * `val_past$by_horizon` and `val_past$by_year_horizon`: the `cover50_pct` and `cover80_pct`
   columns give how often the 50% and 80% prediction intervals contained the eventual total,
-  by horizon and by season.
+  by [horizon](#glossary) and by season.
 * `reported_band_table(val_past)`: the accuracy of the nowcast and of the reported count for
   weeks with each number of cases reported so far. Set `min_obs_nowcast` to the smallest
   number of reported cases at which the "Closer to the eventual total" row reads "nowcast".
   Below that count, the nowcast for the most recent week is withheld.
-* `fig_cov_wis`: prediction interval coverage and the weighted interval score by horizon,
+* `fig_cov_wis`: prediction interval [coverage](#glossary) and the weighted interval score
+  by horizon,
   with the score split into prediction interval width (dispersion), over-prediction, and
   under-prediction.
 * `fig_runday`: accuracy by the day of the week the nowcast is run, to show if any run
@@ -149,14 +151,14 @@ Set `asof`, `record_end`, and `reports_through` to `NULL` (under "Routine run" i
 using the reports received through yesterday.
 
 ### After the season (`evaluation.R`)
-Set `current_year` to the season that just ended. Set `eventual_days_final` to the delay
-by which nearly all of that season's cases were reported, such as its 99% delay, read
-from the season's own reporting-completeness curve (the `delay_days` value in the 0.99
-row of `f3_ps$thresholds` in `descriptive_figures.R`). The delay must be at least
-`max_delay`. The evaluation then counts reports that arrive after `max_delay`, which the nowcast leaves
-out. To evaluate the season's last 7-day periods, `reports_through` must be at least
-`eventual_days_final` days after `record_end`. Then run `evaluation.R` to compare the
-season's nowcasts with their eventual totals.
+Set `eventual_days_final` to the delay by which nearly all of that season's cases were
+reported, such as its 99% delay, read from the season's own reporting-completeness curve
+(the `delay_days` value in the 0.99 row of `f3_ps$thresholds` in
+`descriptive_figures.R`). The delay must be at least `max_delay`. The evaluation then
+counts reports that arrive after `max_delay`, which the nowcast leaves out. To evaluate
+the season's last 7-day periods, `reports_through` must be at least `eventual_days_final`
+days after `record_end`. Then run `evaluation.R` to compare the season's nowcasts with
+their eventual totals.
 
 ### Before the next season
 Set `current_year` to the next season, and choose `past_years`, the past seasons used to
@@ -171,8 +173,9 @@ before the season starts.
   7-day period in the nowcast.
 * **Coverage:** how often a prediction interval contains the eventual total.
 * **Eventual total:** a 7-day total that counts cases reported within `max_delay` days of
-  the reference date (provisional, used during the season) or `eventual_days_final` days
-  (final, used after the season). Nowcasts are compared with the eventual total.
+  the reference date (provisional, used to choose and check the settings) or
+  `eventual_days_final` days (final, used to evaluate a season after it ends). Nowcasts
+  are compared with the eventual total.
 * **Horizon:** days between the end of a 7-day period and the as-of date, such as 0 (same
   week), 7 (1 week prior), and so on for each multiple of 7 less than `max_delay`.
 * **In season:** the months set by `season_months`. The evaluation uses only nowcasts made
