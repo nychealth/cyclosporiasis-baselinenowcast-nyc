@@ -26,20 +26,18 @@ scripts to other data, see [Using your own data](#using-your-own-data).
 `cyc_counts_nyc.csv` contains aggregated counts of cyclosporiasis cases from the NYC
 Health Department's surveillance data. The file covers diagnosis dates from January 1,
 2023 to August 31, 2026, and reports received through September 30, 2026 (extracted
-October 1, 2026). There is one row per pair of dates:
+October 1, 2026). There is one row per pair of dates, in YYYY-MM-DD format:
 * `reference_date`: diagnosis date (date the specimen that tested positive was collected).
 * `report_date`: date the first positive laboratory result was received.
 * `count`: number of NYC residents with that diagnosis date and report date.
-
-Dates are in YYYY-MM-DD format (for example, 2023-01-02). Re-saving the file in Excel
-can change the date format, and the scripts will then reject the file.
 
 ## Reproducing the analysis
 Our analysis defines the cyclosporiasis season as May through August, chooses settings
 from the 2023–2025 seasons, uses those settings to nowcast the 2026 season, then
 evaluates the 2026 nowcasts after the season ends.
 
-1. Download this repository (Code → Download ZIP, then unzip it) or clone it with Git.
+1. Download this repository (Code → Download ZIP, then unzip the file) or clone the
+   repository with Git.
 2. Set the repository folder as R's working directory (in RStudio: Session → Set Working
    Directory → Choose Directory).
 3. Install the packages. We used R 4.3.2 and the package versions below. The scripts need
@@ -51,41 +49,45 @@ evaluates the 2026 nowcasts after the season ends.
    install.packages("gifski")   # optional, for the animated flipbook (1.32.0.2)
    ```
 4. Run the scripts in this order. In each script, run everything above the `RUN` line once,
-   then run the script's steps one at a time. Below the `RUN` line, lines starting with
-   `##` explain a step. A line starting with a single `#` is optional code, which runs once
-   the `#` is removed.
+   then run the steps below the `RUN` line one at a time. Lines starting with `##` explain
+   a step, and lines starting with a single `#` are optional code that runs once the `#` is
+   removed.
    * `nowcast.R`: loads the settings and data, then makes the nowcast, a figure
      comparing the current season's weekly counts and nowcasts with past seasons, and a
      flipbook of recent past nowcasts compared with their eventual totals.
    * `descriptive_figures.R`: makes seasonality, day-of-week, and reporting-delay figures.
-   * `parameter_sweep.R`: compares 20 combinations to help you choose two model
-     settings. The sweep takes several hours and saves its results to
-     `parameter_sweep.rds`, which later runs reuse. You can skip the sweep, since the
-     chosen settings are already in the configuration.
-   * `evaluation.R`: evaluates the nowcasts for the 2023–2025 seasons and the 2026
-     season, compares the 2026 season's reporting delays and nowcast accuracy with the
-     earlier seasons, and makes a post-season flipbook. The first run takes an hour or
-     more. The script saves the past nowcasts to `past_nowcasts.rds`, and later runs
-     reuse that file unless the data, settings, code, or baselinenowcast version change.
+   * `parameter_sweep.R`: compares 20 combinations of two model settings to help you
+     choose. The sweep takes several hours, and later runs reuse the saved results
+     (`parameter_sweep.rds`). You can skip the sweep, because our chosen settings are
+     already in the configuration.
+   * `evaluation.R`: evaluates the 2023–2025 and 2026 seasons' nowcasts, compares the
+     2026 season's reporting delays and nowcast accuracy with the earlier seasons, and
+     makes a post-season flipbook. The first run takes an hour or
+     more and saves the past nowcasts to `past_nowcasts.rds`. Later runs reuse the file
+     unless the data, settings, code, or baselinenowcast version change.
+     The file also records each as-of date on which the model could not make a nowcast,
+     as well as the number of retrospective nowcasts (as of the days just before the as-of
+     date) used for each date's prediction intervals. The differences between these
+     retrospective nowcasts and the cases later reported are used to set the prediction
+     intervals.
 
 By default, the scripts nowcast as of July 14, 2026, the date used in the manuscript, using
 only reports received by then. To nowcast as of another date in our data, set
-`asof` in the configuration to a date from April 20, 2023 (the first date with the
-amount of past data the settings require) to August 31, 2026. For daily nowcasts on
+`asof` in the configuration to a date from April 20, 2023 (the first date with
+enough past data for the settings) to August 31, 2026. For daily nowcasts on
 current data, see [Real-time daily nowcasting](#real-time-daily-nowcasting-nowcastr).
 
 ## Using your own data
 Most settings in the configuration (`CFG`, at the top of `nowcast.R`) were chosen from
-our data. To choose your own, work through the stages below in order, since each stage
-uses the settings chosen in earlier stages. After changing a setting, run the `CFG` block
-again.
+our data. To choose your own, work through the stages below in order. Each stage uses the
+settings from earlier stages. After changing a setting, run the `CFG` block again.
 
 ### Load your data (`nowcast.R`)
-* Start your data a few months before your earliest past season. The scripts nowcast
-  each past season to choose the settings, and each nowcast needs the preceding weeks
-  of data.
-* Format your daily counts with the same three columns as ours (see [Data](#data)), and
-  point `data_file` to the file. Every row's `report_date` must be on or after its
+* Start your data a few months before your earliest past season, because each nowcast
+  uses the preceding weeks of data.
+* Format your daily counts with the same three columns as ours (see [Data](#data)). Point
+  `data_file` to the CSV file, or set `data_file = NULL` to use a table named `dt_cyc`
+  already in the R session. Every row's `report_date` must be on or after its
   `reference_date`.
 * Set `record_start`, `record_end`, and `reports_through` to the first and last
   reference dates and the last report date your data cover.
@@ -96,12 +98,11 @@ Load the data in `nowcast.R` and check the printed case count and dates.
 
 ### Choose settings by judgment (`nowcast.R`)
 * `pi_levels`: the two prediction interval levels to report (for example, 50% and 80%).
-  Table columns and figure labels are named for these levels.
 * `draws`: the number of values the model simulates for each nowcast (for example,
   1,000). The nowcast is the median of these values, and the prediction intervals are
   their percentiles. More draws make the median and percentiles more stable but take
   longer.
-* `seed`: makes the simulated values repeatable, so reruns give the same results.
+* `seed`: makes reruns give the same simulated values.
 
 ### Describe your data (`descriptive_figures.R`)
 * `season_months`: the months you treat as in season. Some diseases have a standard
@@ -115,17 +116,16 @@ Load the data in `nowcast.R` and check the printed case count and dates.
 * `max_delay`: the delay by which 99% of cases in the past seasons were reported, from
   the reporting-completeness curve (`f3`, the `delay_days` value in the 0.99 row of
   `f3$thresholds`). The nowcast estimates the cases reported within `max_delay` days of
-  their reference date. Reports that arrive later are left out.
+  their reference date.
 
 ### Choose the model settings (`parameter_sweep.R`)
 `scale_factor` sets how much past data each nowcast uses, as a multiple of `max_delay`,
 and `prop_delay` sets the proportion of that past data used to estimate the reporting
-delay. The rest is used to estimate the nowcast's uncertainty, which determines how wide
-each prediction interval is. The sweep compares 20 combinations on the past seasons. Use
-`fig_select` and `tab_settings` to choose. First, look for combinations with a low
-`Mean WIS` (the [weighted interval score](#glossary), a measure of nowcast error). Among
-these, look for combinations whose `50% PI coverage (%)` and `80% PI coverage (%)`
-columns are near 50 and 80. Then set `scale_factor` and `prop_delay` in `CFG`.
+delay. The rest is used to estimate how wide the prediction intervals are. The sweep
+compares 20 combinations on the past seasons. In `fig_select` and `tab_settings`, look for
+combinations whose `Mean WIS` (the [weighted interval score](#glossary), a measure of
+nowcast error) is low and whose `50% PI coverage (%)` and `80% PI coverage (%)` columns
+are near 50 and 80. Then set `scale_factor` and `prop_delay` in `CFG`.
 
 ### Check performance on past seasons (`evaluation.R`)
 The script rebuilds the nowcast that would have been made on each in-season day, using
@@ -139,24 +139,22 @@ eventual totals:
   number of reported cases at which the "Closer to the eventual total" row reads "nowcast".
   Below that count, the nowcast for the most recent week is withheld.
 * `fig_cov_wis`: prediction interval [coverage](#glossary) and the weighted interval score
-  by horizon,
-  with the score split into prediction interval width (dispersion), over-prediction, and
-  under-prediction.
-* `fig_runday`: accuracy by the day of the week the nowcast is run, to show if any run
-  days should be avoided.
+  by horizon, with the score split into prediction interval width (dispersion),
+  over-prediction, and under-prediction.
+* `fig_runday`: accuracy by the day of the week the nowcast is run, to show which run
+  days, if any, to avoid.
 
 ### Real-time daily nowcasting (`nowcast.R`)
-Set `asof`, `record_end`, and `reports_through` to `NULL` (under "Routine run" in
-`CFG`), then run `nowcast.R` daily during the season. Each run nowcasts as of yesterday,
+Under "Routine run" in `CFG`, set `asof`, `record_end`, and `reports_through` to `NULL`.
+Then run `nowcast.R` daily during the season. Each run nowcasts as of yesterday,
 using the reports received through yesterday.
 
 ### After the season (`evaluation.R`)
-Set `eventual_days_final` to the delay by which nearly all of that season's cases were
-reported, such as its 99% delay, read from the season's own reporting-completeness curve
-(the `delay_days` value in the 0.99 row of `f3_ps$thresholds` in
-`descriptive_figures.R`). The delay must be at least `max_delay`. The evaluation then
-counts reports that arrive after `max_delay`, which the nowcast leaves out. To evaluate
-the season's last 7-day periods, `reports_through` must be at least `eventual_days_final`
+Set `eventual_days_final` to the delay by which nearly all of the season's cases were
+reported, such as the `delay_days` value in the 0.99 row of `f3_ps$thresholds`
+(`descriptive_figures.R`). The delay must be at least `max_delay`, and the eventual totals
+then include reports that arrive after `max_delay`. To evaluate the season's last 7-day
+periods, `reports_through` must be at least `eventual_days_final`
 days after `record_end`. Then run `evaluation.R` to compare the season's nowcasts with
 their eventual totals.
 
@@ -193,7 +191,7 @@ Set `current_year` to the next season. Then repeat the stages from
   of the simulated 7-day totals. Lower is better. Each prediction interval formed by the
   quantiles is scored by its width, plus a penalty that grows with how far the eventual
   total falls outside the prediction interval. WIS is a weighted average of these scores
-  and the distance from the median to the eventual total. WIS has three components:
+  and the distance from the median to the eventual total. WIS is the sum of
   prediction interval width (dispersion), over-prediction, and under-prediction.
 
 ## License
@@ -202,7 +200,7 @@ file for details.
 
 ## Contact us
 You can open an issue on this repository, and we'll follow up as soon as we can.
-Alternatively, you can contact the manuscript's corresponding author
+You can also email the manuscript's corresponding author
 (sgreene4@health.nyc.gov).
 
 ## Communications disclaimer
