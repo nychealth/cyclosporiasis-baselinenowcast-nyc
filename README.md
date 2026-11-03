@@ -50,8 +50,8 @@ evaluates the 2026 nowcasts after the season ends.
    ```
 4. Run the scripts in this order. In each script, run everything above the `RUN` line once,
    then run the steps below the `RUN` line one at a time. Lines starting with `##` explain
-   a step, and lines starting with a single `#` are optional code that runs once the `#` is
-   removed.
+   a setting or a step, and lines starting with a single `#` are optional code that runs
+   once the `#` is removed.
    * `nowcast.R`: loads the settings and data, then makes the nowcast, a figure
      comparing the current season's weekly counts and nowcasts with past seasons, and a
      flipbook of recent past nowcasts compared with their eventual totals.
@@ -62,14 +62,13 @@ evaluates the 2026 nowcasts after the season ends.
      already in the configuration.
    * `evaluation.R`: evaluates the 2023–2025 and 2026 seasons' nowcasts, compares the
      2026 season's reporting delays and nowcast accuracy with the earlier seasons, and
-     makes a post-season flipbook. The first run takes an hour or
-     more and saves the past nowcasts to `past_nowcasts.rds`. Later runs reuse the file
-     unless the data, settings, code, or baselinenowcast version change.
-     The file also records each as-of date on which the model could not make a nowcast,
-     as well as the number of retrospective nowcasts (as of the days just before the as-of
-     date) used for each date's prediction intervals. The differences between these
-     retrospective nowcasts and the cases later reported are used to set the prediction
-     intervals.
+     makes a post-season flipbook. The first run takes an hour or more and saves the past
+     nowcasts to `past_nowcasts.rds`. Later runs reuse the file unless the data, settings,
+     code, or baselinenowcast version change. The file also records each as-of date on which the model could not make a nowcast,
+     and the number of retrospective nowcasts behind each date's prediction intervals. A
+     retrospective nowcast uses only the cases reported by one of the days just before the
+     as-of date. The width of the prediction intervals is set from the differences between
+     the retrospective nowcasts and the cases reported by the as-of date.
 
 By default, the scripts nowcast as of July 14, 2026, the date used in the manuscript, using
 only reports received by then. To nowcast as of another date in our data, set
@@ -86,7 +85,7 @@ settings from earlier stages. After changing a setting, run the `CFG` block agai
 * Start your data a few months before your earliest past season, because each nowcast
   uses the preceding weeks of data.
 * Format your daily counts with the same three columns as ours (see [Data](#data)). Point
-  `data_file` to the CSV file, or set `data_file = NULL` to use a table named `dt_cyc`
+  `data_file` to the CSV file, or set `data_file = NULL` to use a data frame named `dt_cyc`
   already in the R session. Every row's `report_date` must be on or after its
   `reference_date`.
 * Set `record_start`, `record_end`, and `reports_through` to the first and last
@@ -97,7 +96,8 @@ settings from earlier stages. After changing a setting, run the `CFG` block agai
 Load the data in `nowcast.R` and check the printed case count and dates.
 
 ### Choose settings by judgment (`nowcast.R`)
-* `pi_levels`: the two prediction interval levels to report (for example, 50% and 80%).
+* `pi_levels`: the two prediction interval levels to report, as proportions (for example,
+  `c(0.50, 0.80)` for 50% and 80%).
 * `draws`: the number of values the model simulates for each nowcast (for example,
   1,000). The nowcast is the median of these values, and the prediction intervals are
   their percentiles. More draws make the median and percentiles more stable but take
@@ -105,9 +105,9 @@ Load the data in `nowcast.R` and check the printed case count and dates.
 * `seed`: makes reruns give the same simulated values.
 
 ### Describe your data (`descriptive_figures.R`)
-* `season_months`: the months you treat as in season. Some diseases have a standard
-  surveillance season, such as October through mid-May for influenza in the United
-  States. Otherwise, the seasonality figure (`f1`) shows weekly counts across all years
+* `season_months`: the first and last months of the season, such as `c(5L, 8L)` for May
+  through August. Some diseases have a standard surveillance season, such as October
+  through mid-May for influenza in the United States. Otherwise, the seasonality figure (`f1`) shows weekly counts across all years
   of your data to help you decide. A season may cross the new year, as `c(10L, 5L)`
   does, and each season is then named by its starting year. For a disease without a
   seasonal pattern, set `season_months = NULL`. Every date is then in season, and seasons
@@ -120,8 +120,9 @@ Load the data in `nowcast.R` and check the printed case count and dates.
 
 ### Choose the model settings (`parameter_sweep.R`)
 `scale_factor` sets how much past data each nowcast uses, as a multiple of `max_delay`,
-and `prop_delay` sets the proportion of that past data used to estimate the reporting
-delay. The rest is used to estimate how wide the prediction intervals are. The sweep
+and `prop_delay` sets the share of that past data, the most recent dates, used to estimate
+the reporting delay. Each remaining date adds one retrospective nowcast, and the
+retrospective nowcasts set how wide the prediction intervals are. The sweep
 compares 20 combinations on the past seasons. In `fig_select` and `tab_settings`, look for
 combinations whose `Mean WIS` (the [weighted interval score](#glossary), a measure of
 nowcast error) is low and whose `50% PI coverage (%)` and `80% PI coverage (%)` columns
