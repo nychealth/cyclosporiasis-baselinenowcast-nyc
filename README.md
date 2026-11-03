@@ -14,8 +14,8 @@ The scripts take daily case counts by reference date (for example, diagnosis dat
 report date, and support a yearly routine:
 * **Before the season,** choose settings from past seasons and check how nowcasts made
   with those settings would have performed.
-* **During the season,** use those settings to nowcast recent 7-day totals and their
-  prediction intervals each day.
+* **During the season,** use those settings daily to nowcast recent 7-day totals and their
+  prediction intervals.
 * **After the season,** evaluate how the nowcasts performed compared with the cases
   eventually reported.
 
@@ -140,20 +140,20 @@ eventual totals:
 * `fig_cov_wis`: prediction interval coverage and the weighted interval score by horizon,
   with the score split into prediction interval width (dispersion), over-prediction, and
   under-prediction.
-* `fig_runday`: accuracy by the day of the week the nowcast is run, which shows the days
-  to avoid.
+* `fig_runday`: accuracy by the day of the week the nowcast is run, to show if any run
+  days should be avoided.
 
 ### Real-time daily nowcasting (`nowcast.R`)
 Set `asof`, `record_end`, and `reports_through` to `NULL` (under "Routine run" in
-`CFG`), then run `nowcast.R` each day in season. Each run nowcasts as of yesterday,
+`CFG`), then run `nowcast.R` daily during the season. Each run nowcasts as of yesterday,
 using the reports received through yesterday.
 
 ### After the season (`evaluation.R`)
-Set `current_year` to the season that just ended. Set `eventual_days_final` to a delay at
-least as long as `max_delay` by which nearly all of that season's cases were reported,
-such as its 99% delay, read from the season's own reporting-completeness curve (the
-`delay_days` value in the 0.99 row of `f3_ps$thresholds` in `descriptive_figures.R`). The
-evaluation then counts reports that arrive after `max_delay`, which the nowcast leaves
+Set `current_year` to the season that just ended. Set `eventual_days_final` to the delay
+by which nearly all of that season's cases were reported, such as its 99% delay, read
+from the season's own reporting-completeness curve (the `delay_days` value in the 0.99
+row of `f3_ps$thresholds` in `descriptive_figures.R`). The delay must be at least
+`max_delay`. The evaluation then counts reports that arrive after `max_delay`, which the nowcast leaves
 out. To evaluate the season's last 7-day periods, `reports_through` must be at least
 `eventual_days_final` days after `record_end`. Then run `evaluation.R` to compare the
 season's nowcasts with their eventual totals.
@@ -176,7 +176,7 @@ before the season starts.
 * **Horizon:** days between the end of a 7-day period and the as-of date, such as 0 (same
   week), 7 (1 week prior), and so on for each multiple of 7 less than `max_delay`.
 * **In season:** the months set by `season_months`. The evaluation uses only nowcasts made
-  in these months and 7-day periods that end in them.
+  in these months, for 7-day periods that end in these months.
 * **Past and current seasons:** the past seasons used to choose the settings
   (`past_years`), and the season in which the settings are used in real time and then
   evaluated after the season ends (`current_year`).
