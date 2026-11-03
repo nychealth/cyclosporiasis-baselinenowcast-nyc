@@ -2,7 +2,7 @@
 
 Code and aggregated data to nowcast cyclosporiasis cases in New York City (NYC) with the
 [baselinenowcast](https://CRAN.R-project.org/package=baselinenowcast) R package, to
-account for [reporting delays](#glossary).
+account for reporting delays.
 This repository accompanies the manuscript of the same name (in preparation).
 
 [screenshot]
@@ -12,10 +12,10 @@ second peak, consistent with the eventual counts.*
 
 The scripts take daily case counts by reference date (for example, diagnosis date) and
 report date, and support a yearly routine:
-* **Before the season,** choose settings from [past seasons](#glossary) and check how
-  nowcasts made with those settings would have performed.
-* **During the season,** use those settings daily to nowcast recent
-  [7-day totals](#glossary) and their [prediction intervals](#glossary).
+* **Before the season,** choose settings from past seasons and check how nowcasts made
+  with those settings would have performed.
+* **During the season,** use those settings daily to nowcast recent 7-day totals and
+  their prediction intervals.
 * **After the season,** evaluate how the nowcasts performed compared with the cases
   eventually reported.
 
@@ -56,7 +56,7 @@ evaluates the 2026 nowcasts after the season ends.
    the `#` is removed.
    * `nowcast.R`: loads the settings and data, then makes the nowcast, a figure
      comparing the current season's weekly counts and nowcasts with past seasons, and a
-     flipbook of recent past nowcasts compared with their [eventual totals](#glossary).
+     flipbook of recent past nowcasts compared with their eventual totals.
    * `descriptive_figures.R`: makes seasonality, day-of-week, and reporting-delay figures.
    * `parameter_sweep.R`: compares 20 combinations to help you choose two model
      settings. The sweep takes several hours and saves its results to
@@ -68,8 +68,8 @@ evaluates the 2026 nowcasts after the season ends.
      more. The script saves the past nowcasts to `past_nowcasts.rds`, and later runs
      reuse that file unless the data, settings, code, or baselinenowcast version change.
 
-By default, the scripts nowcast [as of](#glossary) July 14, 2026, the date used in the manuscript,
-using only reports received by then. To nowcast as of another date in our data, set
+By default, the scripts nowcast as of July 14, 2026, the date used in the manuscript, using
+only reports received by then. To nowcast as of another date in our data, set
 `asof` in the configuration to a date from April 20, 2023 (the first date with the
 amount of past data the settings require) to August 31, 2026. For daily nowcasts on
 current data, see [Real-time daily nowcasting](#real-time-daily-nowcasting-nowcastr).
@@ -104,7 +104,7 @@ Load the data in `nowcast.R` and check the printed case count and dates.
 * `seed`: makes the simulated values repeatable, so reruns give the same results.
 
 ### Describe your data (`descriptive_figures.R`)
-* `season_months`: the months you treat as [in season](#glossary). Some diseases have a standard
+* `season_months`: the months you treat as in season. Some diseases have a standard
   surveillance season, such as October through mid-May for influenza in the United
   States. Otherwise, the seasonality figure (`f1`) shows weekly counts across all years
   of your data to help you decide. A season may cross the new year, as `c(10L, 5L)`
@@ -172,7 +172,7 @@ before the season starts.
 * **As-of date:** the last report date used, and the last day of the most recent
   7-day period in the nowcast.
 * **Coverage:** how often a prediction interval contains the eventual total.
-* **Eventual total:** a 7-day total that counts cases reported within `max_delay` days of
+* **Eventual total:** a 7-day total that includes cases reported within `max_delay` days of
   the reference date (provisional, used to choose and check the settings) or
   `eventual_days_final` days (final, used to evaluate a season after it ends). Nowcasts
   are compared with the eventual total.
@@ -188,14 +188,16 @@ before the season starts.
   percentile of those totals and should contain the eventual total about 80% of the time.
 * **Reporting delay:** days from reference date to report date.
 * **Week of the year:** the standard Sunday–Saturday epidemiological (MMWR) week, numbered
-  from the start of the year. The weekly figures use these weeks. To use another week
-  definition, adapt `.mmwr_week()` and `.mmwr_week_ending()`.
-* **WIS (weighted interval score):** nowcast error, in cases, computed from 23 quantiles
+  from the start of the year, used for some figures. Week 1 is the first week with at
+  least four days in the new year. A 7-day period is assigned to the week of the year that
+  contains its Wednesday. To use another week definition, adapt `.mmwr_week()` and
+  `.mmwr_week_ending()`.
+* **Weighted interval score (WIS):** nowcast error, in cases, computed from 23 quantiles
   of the simulated 7-day totals. Lower is better. Each prediction interval formed by the
-  quantiles is scored by the prediction interval's width, plus a penalty that grows with
-  how far the eventual total falls outside the prediction interval. WIS has three
-  components: prediction interval width (dispersion), over-prediction, and
-  under-prediction.
+  quantiles is scored by its width, plus a penalty that grows with how far the eventual
+  total falls outside the prediction interval. WIS is a weighted average of these scores
+  and the distance from the median to the eventual total. WIS has three components:
+  prediction interval width (dispersion), over-prediction, and under-prediction.
 
 ## License
 This project is licensed under the Apache License, Version 2.0. See the [LICENSE](LICENSE)
