@@ -262,11 +262,46 @@ read_cyc_counts <- function(path) {
 
   # The seed is cfg$seed plus the date, which gives a rerun of a date the same draws. If
   # the model call fails this returns NULL, and .why_no_nowcast() finds out why.
+  # The prediction intervals come from retrospective nowcasts of the recent past. The
+  # package drops any it cannot fit (with a message, not a warning) and carries on with
+  # the rest, so this counts them. The draws carry attribute "retro" =
+  # c(expected, used), read with .retro_counts().
   seed_i <- if (is.null(cfg$seed)) NULL else as.integer(cfg$seed) + as.integer(as.Date(asof))
-  .with_seed(seed_i, tryCatch(
-    draws_fn(snap, draws = cfg$draws,
-             scale_factor = cfg$scale_factor, prop_delay = cfg$prop_delay),
+  n_fail <- 0L; n_warn <- NA_integer_
+  dd <- .with_seed(seed_i, tryCatch(
+    withCallingHandlers(
+      draws_fn(snap, draws = cfg$draws,
+               scale_factor = cfg$scale_factor, prop_delay = cfg$prop_delay),
+      message = function(m)
+        if (grepl("Point nowcast matrix could not be generated", conditionMessage(m)))
+          n_fail <<- n_fail + 1L,
+      warning = function(w) {
+        k <- regmatches(conditionMessage(w),
+                        regexpr("(?<=Only the first )[0-9]+(?= retrospective)",
+                                conditionMessage(w), perl = TRUE))
+        if (length(k)) n_warn <<- as.integer(k)
+      }),
     error = function(e) NULL))
+  if (is.null(dd)) return(NULL)
+  n_exp  <- .n_retro_expected(snap, cfg)
+  # The package's own count (its warning) when it gives one, else allocated minus failed.
+  n_used <- if (!is.na(n_warn)) min(n_warn, n_exp - n_fail, na.rm = TRUE) else n_exp - n_fail
+  setattr(dd, "retro", c(expected = n_exp, used = as.integer(n_used)))
+  dd
+}
+
+# The number of retrospective nowcasts baselinenowcast allocates to estimate the
+# prediction intervals for this triangle (NA if it cannot allocate them).
+.n_retro_expected <- function(snap, cfg)
+  tryCatch(as.integer(allocate_reference_times(snap, scale_factor = cfg$scale_factor,
+                                               prop_delay = cfg$prop_delay,
+                                               validate = FALSE)$n_retrospective_nowcasts),
+           error = function(e) NA_integer_)
+
+# c(expected, used) retrospective nowcasts behind a set of draws, or NAs.
+.retro_counts <- function(dd) {
+  r <- attr(dd, "retro")
+  if (is.null(r)) c(expected = NA_integer_, used = NA_integer_) else r
 }
 
 # For each horizon h, totals the 7 days ending h days before `asof`. Returns the cases
@@ -481,6 +516,10 @@ cyc_asof <- function(cfg, today = Sys.Date()) {
   if (grepl("only contain 0s", msg))
     return(paste("no case in the delay window was reported on its own diagnosis date,",
                  "which the method needs to estimate the delay"))
+  if (grepl("Errors occurred in all [0-9]+ reporting triangles", msg))
+    return(paste("none of the retrospective nowcasts used for the prediction intervals",
+                 "could be fit (each needs a case reported on its own diagnosis date",
+                 "in its own delay window)"))
   msg
 }
 
@@ -505,11 +544,20 @@ cyc_weekly_bins <- function(dt, cfg, asof, n_bins = length(.cyc_horizons(cfg)),
   dd <- .cyc_asof_draws(dt, cfg, asof, draws_fn, rt_full = rt_full)
   recent_dt <- data.table()
   why_none  <- NULL
+  retro     <- .retro_counts(dd)
   if (is.null(dd)) {
     why_none <- .why_no_nowcast(dt, cfg, asof, draws_fn, rt_full = rt_full)
     message("No nowcast could be produced as of ", .us_date(asof), ": ",
             why_none, ".")
   } else {
+    # Prediction intervals from fewer retrospective nowcasts than allocated rest on
+    # less information. The point nowcast is unaffected.
+    if (!anyNA(retro) && retro[["used"]] < retro[["expected"]])
+      message(sprintf(paste("The prediction intervals as of %s rest on %d of %d",
+                            "retrospective nowcasts; the other %d could not be fit (too",
+                            "few cases reported on their own diagnosis date)."),
+                      .us_date(asof), retro[["used"]], retro[["expected"]],
+                      retro[["expected"]] - retro[["used"]]))
     pts <- .cyc_extract_horizons(dd, rep, cfg, asof)  # week_ending, horizon, observed, nowcast
     if (nrow(pts)) {
       pts <- .add_season(pts, cfg)               # mark in-season rows
@@ -553,6 +601,7 @@ cyc_weekly_bins <- function(dt, cfg, asof, n_bins = length(.cyc_horizons(cfg)),
   setorder(out, week_ending)
   # Callers check this before treating the newest bin as the current nowcast.
   setattr(out, "no_nowcast", why_none)
+  setattr(out, "retro", retro)    # c(expected, used) retrospective nowcasts
   out[]
 }
 

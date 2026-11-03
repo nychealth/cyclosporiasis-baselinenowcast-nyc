@@ -18,6 +18,10 @@ suppressWarnings(suppressMessages({ library(scoringutils); library(patchwork) })
 # Past nowcasts. For each past as-of date, one model call gives every horizon as the
 # display would have shown it then. Stores the weekday of the as-of date.
 # validate_cyc() converts it to the run day.
+# Returns list(history, asof_status). asof_status has one row per as-of date attempted:
+# whether a nowcast was made, why not if it failed, and how many of the retrospective
+# nowcasts allocated for the prediction intervals could be fit. A failed date has no
+# rows in history, so its weeks go unscored at that horizon.
 .cyc_horizon_history <- function(dt, cfg, draws_fn = .bnc_daily_draws) {
   md <- cfg$max_delay; sf <- cfg$scale_factor
   # The first as-of date with enough history to nowcast.
@@ -28,16 +32,110 @@ suppressWarnings(suppressMessages({ library(scoringutils); library(patchwork) })
   message(sprintf("Reconstructing past nowcasts over %d as-of dates (%s to %s)...",
                   length(asof_dates), min(asof_dates), max(asof_dates)))
   rt_full <- .cyc_full_triangle(dt, cfg)     # built once and trimmed to each as-of date
-  out <- lapply(asof_dates, function(a) {
-    a  <- as.Date(a, origin = "1970-01-01")
+  status <- vector("list", length(asof_dates))
+  out <- lapply(seq_along(asof_dates), function(i) {
+    a  <- as.Date(asof_dates[i], origin = "1970-01-01")
     dd <- .cyc_asof_draws(dt, cfg, a, draws_fn, rt_full = rt_full)
-    if (is.null(dd)) return(NULL)
+    if (is.null(dd)) {
+      snap <- .trim_to_recent(.cyc_snapshot(rt_full, a), .hist_rows(cfg))
+      status[[i]] <<- data.table(
+        asof = a, nowcast_made = FALSE,
+        n_retro_expected = if (is.null(snap)) NA_integer_ else .n_retro_expected(snap, cfg),
+        n_retro_used = 0L,
+        reason = .why_no_nowcast(dt, cfg, a, draws_fn, rt_full = rt_full))
+      return(NULL)
+    }
+    r <- .retro_counts(dd)
+    status[[i]] <<- data.table(asof = a, nowcast_made = TRUE,
+                               n_retro_expected = as.integer(r[["expected"]]),
+                               n_retro_used = as.integer(r[["used"]]),
+                               reason = NA_character_)
     hh <- .cyc_extract_horizons(dd, .cyc_reported(rt_full, a), cfg, a)
     if (!nrow(hh)) return(NULL)
-    hh[, `:=`(asof = a, asof_wday = as.integer(format(a, "%w")))]
+    hh[, `:=`(asof = a, asof_wday = as.integer(format(a, "%w")),
+              n_retro_expected = as.integer(r[["expected"]]),
+              n_retro_used = as.integer(r[["used"]]))]
     hh
   })
-  rbindlist(out)
+  st <- rbindlist(status)
+  st[, `:=`(season = .season_of_date(asof, cfg), in_season = .in_season(asof, cfg))]
+  setcolorder(st, c("asof", "season", "in_season"))
+  list(history = rbindlist(out), asof_status = st)
+}
+
+# ---- Nowcast status by as-of date ------------------------------------------------
+# From fit$asof_status (get_cyc_fit()). One row per season and calendar month: the as-of
+# dates attempted, those with no nowcast, those whose prediction intervals rest on fewer
+# retrospective nowcasts than allocated, and the fewest and median used. season_only
+# keeps in-season as-of dates.
+nowcast_status_table <- function(fit, cfg = CFG, years = NULL, season_only = TRUE) {
+  st <- as.data.table(fit$asof_status)
+  if (!nrow(st)) stop("fit has no asof_status; rebuild it with get_cyc_fit(rebuild = TRUE).")
+  if (season_only) st <- st[(in_season)]
+  if (!is.null(years)) st <- st[season %in% years]
+  out <- st[, .(asof_dates        = .N,
+                no_nowcast        = sum(!nowcast_made),
+                fewer_retro       = sum(nowcast_made & n_retro_used < n_retro_expected),
+                retro_allocated   = if (all(is.na(n_retro_expected))) NA_integer_ else max(n_retro_expected, na.rm = TRUE),
+                retro_used_min    = if (any(nowcast_made)) min(n_retro_used[nowcast_made]) else NA_integer_,
+                retro_used_median = if (any(nowcast_made)) as.numeric(median(n_retro_used[nowcast_made])) else NA_real_,
+                first_failed      = sort(asof[!nowcast_made])[1],   # NA when none failed
+                last_failed       = rev(sort(asof[!nowcast_made]))[1]),
+            by = .(season, month = month.abb[data.table::month(asof)], m = data.table::month(asof))]
+  setorder(out, season, m)[, m := NULL][]
+}
+
+# The as-of dates with no nowcast or with fewer retrospective nowcasts than allocated,
+# with the reason for each failure.
+nowcast_status_detail <- function(fit, cfg = CFG, years = NULL, season_only = TRUE) {
+  st <- as.data.table(fit$asof_status)
+  if (season_only) st <- st[(in_season)]
+  if (!is.null(years)) st <- st[season %in% years]
+  st[!(nowcast_made) | n_retro_used < n_retro_expected]
+}
+
+# Figure: retrospective nowcasts used for the prediction intervals on each as-of date, one
+# panel per season, with as-of dates that produced no nowcast marked at the baseline. The
+# dashed line is the number allocated.
+plot_nowcast_status <- function(fit, cfg = CFG, years = NULL, season_only = TRUE) {
+  st <- as.data.table(fit$asof_status)
+  if (season_only) st <- st[(in_season)]
+  if (!is.null(years)) st <- st[season %in% years]
+  if (!nrow(st)) stop("no as-of dates to show.")
+  st[, status := factor(fifelse(!nowcast_made, "No nowcast",
+                         fifelse(n_retro_used < n_retro_expected, "Fewer than allocated",
+                                 "All allocated")),
+                        levels = c("All allocated", "Fewer than allocated", "No nowcast"))]
+  st[, season_lab := .season_label(season, cfg)]
+  n_alloc <- max(st$n_retro_expected, na.rm = TRUE)
+  cols <- c("All allocated" = .BLUE, "Fewer than allocated" = "#c2a35a", "No nowcast" = "#b2182b")
+  p <- ggplot(st, aes(asof, n_retro_used)) +
+    geom_hline(yintercept = n_alloc, linetype = "22", colour = "grey40", linewidth = 0.4) +
+    geom_col(data = st[(nowcast_made)], aes(fill = status), width = 0.8) +
+    geom_point(data = st[!(nowcast_made)], aes(y = 0, colour = status),
+               shape = 4, size = 1.6, stroke = 0.8) +
+    scale_fill_manual(values = cols[1:2], name = NULL) +
+    scale_colour_manual(values = cols, name = NULL) +
+    facet_wrap(~ season_lab, ncol = 1, scales = "free_x") +
+    scale_x_date(date_labels = "%b %d", guide = .minor_ticks_guide()) +
+    scale_y_continuous(limits = c(0, n_alloc), expand = expansion(mult = c(0.03, 0.05))) +
+    labs(x = "As-of date", y = "Retrospective nowcasts used") +
+    guides(fill = guide_legend(order = 1), colour = guide_legend(order = 2)) +
+    .theme_cyc() + theme(legend.position = "top")
+  nf <- st[!(nowcast_made), .N, by = season_lab]
+  nf_txt <- if (nrow(nf)) paste(sprintf("%s, %d", nf$season_lab, nf$N), collapse = "; ") else "none"
+  list(plot = p,
+       title = sprintf("Retrospective nowcasts behind each day's prediction intervals, %s",
+                       paste(range(st$season), collapse = "–")),
+       caption = sprintf(paste(
+         "Each bar is one as-of date%s. baselinenowcast estimates the prediction intervals",
+         "from %d retrospective nowcasts of the recent past (dashed line) and drops any it",
+         "cannot fit, which happens when too few cases in that nowcast's delay window were",
+         "reported on their own diagnosis date. Gold bars rest on fewer than %d. A red cross",
+         "marks a date with no nowcast at all. As-of dates with no nowcast, by season: %s.",
+         "The first as-of date shown, %s, is the first with enough past data for the model."),
+         if (season_only) " in season" else "", n_alloc, n_alloc, nf_txt, .us_date(min(st$asof))),
+       data = st)
 }
 
 # WIS (Bracher et al. 2021) and its parts from scoringutils, one row per value of y.
@@ -473,7 +571,8 @@ plot_weekday_diagnostics <- function(val, cfg = CFG) {   # cfg names the disease
 .HISTORY_FNS <- c(".cyc_extract_horizons", ".cyc_asof_draws", ".with_seed", ".bnc_daily_draws",
                   ".cyc_horizon_history", ".cyc_eventual", ".cyc_horizons",
                   ".cyc_full_triangle", ".cyc_snapshot", ".cyc_reported",
-                  ".trim_to_recent", ".hist_rows")
+                  ".trim_to_recent", ".hist_rows", ".n_retro_expected",
+                  ".retro_counts")
 
 # The baselinenowcast version is part of the cache key, since versions can differ in
 # output.
@@ -550,8 +649,14 @@ get_cyc_fit <- function(dt, cfg, rebuild = FALSE, cache_file = "past_nowcasts.rd
   .warn_if_stale_session()
   message("Rebuilding the past nowcasts (the slow step)...")
   .mt   <- .tally_messages(.cyc_horizon_history(dt, cfg, draws_fn))
-  hist  <- .mt$value
+  hist  <- .mt$value$history
+  asof_status <- .mt$value$asof_status
   .print_msg_tally(.mt$tally)
+  n_fail <- asof_status[in_season & !(nowcast_made), .N]
+  n_part <- asof_status[in_season & nowcast_made & n_retro_used < n_retro_expected, .N]
+  message(sprintf(paste("In-season as-of dates: %d with no nowcast, %d with prediction",
+                        "intervals from fewer retrospective nowcasts than allocated",
+                        "(see nowcast_status_table())."), n_fail, n_part))
   # Both eventual totals. Weeks old enough for the provisional total (max_delay days) are
   # kept, and `eventual` (the final total) stays NA until the week is eventual_days_final
   # days old.
@@ -559,7 +664,8 @@ get_cyc_fit <- function(dt, cfg, rebuild = FALSE, cache_file = "past_nowcasts.rd
   hist  <- merge(hist, tr_rt, by = "week_ending")
   hist  <- merge(hist, .cyc_eventual(dt, cfg, cfg$eventual_days_final), by = "week_ending", all.x = TRUE)
   hist  <- .add_season(hist, cfg)                 # mark in-season rows
-  fit   <- c(list(history = hist, horizons = .cyc_horizons(cfg), season_months = cfg$season_months),
+  fit   <- c(list(history = hist, asof_status = asof_status, horizons = .cyc_horizons(cfg),
+                  season_months = cfg$season_months),
              key)
   saveRDS(fit, cache_file)
   fit
@@ -779,6 +885,23 @@ summary_numbers <- function(fit, dt, cfg, asof = NULL) {
         add("current nowcast", "50% prediction interval", sprintf("%d-%d", round(ld$lo_in), round(ld$hi_in)))
         add("current nowcast", "80% prediction interval", sprintf("%d-%d", round(ld$lo_out), round(ld$hi_out)))
       }
+      r <- attr(b, "retro")
+      if (!is.null(r) && !anyNA(r))
+        add("current nowcast", "retrospective nowcasts behind the prediction intervals",
+            sprintf("%d of %d", r[["used"]], r[["expected"]]))
+    }
+  }
+
+  # In-season as-of dates where the model made no nowcast, or estimated the prediction
+  # intervals from fewer retrospective nowcasts than allocated, by season.
+  if (!is.null(fit$asof_status)) {
+    ns <- nowcast_status_table(fit, cfg)[, .(no = sum(no_nowcast), fewer = sum(fewer_retro),
+                                             n = sum(asof_dates)), by = season]
+    for (i in seq_len(nrow(ns))) {
+      add("model failures", sprintf("in-season as-of dates with no nowcast, %d", ns$season[i]),
+          sprintf("%d of %d", ns$no[i], ns$n[i]))
+      add("model failures", sprintf("in-season as-of dates with fewer retrospective nowcasts than allocated, %d",
+                                    ns$season[i]), sprintf("%d of %d", ns$fewer[i], ns$n[i]))
     }
   }
 
@@ -880,6 +1003,17 @@ if (!exists("dt_cyc"))
 # Loads past_nowcasts.rds, or rebuilds it (which can take an hour or more) when the data,
 # settings, code, or baselinenowcast version changed. rebuild = TRUE forces a rebuild.
 fit_cyc <- get_cyc_fit(dt_cyc, CFG, rebuild = FALSE)
+## Where the model could not nowcast. By season and month, in season: as-of dates with no
+## nowcast, and those whose prediction intervals rest on fewer retrospective nowcasts
+## than allocated (the package drops any it cannot fit, which happens when few cases are
+## reported on their own diagnosis date). These are saved with the past nowcasts, in
+## fit_cyc$asof_status. A failed as-of date has no nowcasts, so its weeks go unscored at
+## that horizon.
+print(nowcast_status_table(fit_cyc, CFG))
+print(nowcast_status_detail(fit_cyc, CFG), nrows = 500)   # each affected date, with the reason
+fig_status <- plot_nowcast_status(fit_cyc, CFG); fig_status$plot; print_caption(fig_status)
+# fwrite(fit_cyc$asof_status, "nowcast_status_by_asof.csv")   # every as-of date, to share
+# save_cyc_fig("nowcast_status.png", fig_status$plot, width = 6.5, height = 7, max_px = Inf)
 
 ## ---- Step 2: the training seasons -------------------------------------------
 # The seasons the parameters were chosen on (in sample), at the provisional standard.

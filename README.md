@@ -67,6 +67,9 @@ evaluates the 2026 nowcasts after the season ends.
      earlier seasons, and makes a post-season flipbook. The first run takes an hour or
      more. The script saves the past nowcasts to `past_nowcasts.rds`, and later runs
      reuse that file unless the data, settings, code, or baselinenowcast version change.
+     The file also records each as-of date on which the model could not make a nowcast,
+     and how many retrospective nowcasts the prediction intervals were estimated from
+     (`fit_cyc$asof_status`). Step 1 prints this information as tables and a figure.
 
 By default, the scripts nowcast [as of](#glossary) July 14, 2026, the date used in the manuscript,
 using only reports received by then. To nowcast as of another date in our data, set
