@@ -15,9 +15,9 @@ report date, and support a yearly routine:
 * **Before the season,** choose settings from past seasons and check how nowcasts made
   with those settings would have performed.
 * **During the season,** use those settings daily to nowcast recent 7-day totals and
-  their prediction intervals. Visualize the current nowcast alongside past seasons, and
-  show recent performance with a flipbook of earlier nowcasts compared with their eventual
-  totals. Both visuals can support leadership briefings.
+  their prediction intervals. Plot the current nowcast alongside past seasons, and show
+  recent performance with a flipbook of earlier nowcasts compared with their eventual
+  totals. The figure and flipbook can support leadership briefings.
 * **After the season,** evaluate how the nowcasts performed compared with the cases
   eventually reported.
 
