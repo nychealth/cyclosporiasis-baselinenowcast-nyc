@@ -15,7 +15,9 @@ report date, and support a yearly routine:
 * **Before the season,** choose settings from past seasons and check how nowcasts made
   with those settings would have performed.
 * **During the season,** use those settings daily to nowcast recent 7-day totals and
-  their prediction intervals.
+  their prediction intervals. Visualize the current nowcast alongside past seasons, and
+  show recent performance with a flipbook of earlier nowcasts compared with their eventual
+  totals. Both visuals can support leadership briefings.
 * **After the season,** evaluate how the nowcasts performed compared with the cases
   eventually reported.
 
@@ -54,7 +56,7 @@ evaluates the 2026 nowcasts after the season ends.
    once the `#` is removed.
    * `nowcast.R`: loads the settings and data, then makes the nowcast, a figure
      comparing the current season's weekly counts and nowcasts with past seasons, and a
-     flipbook of recent past nowcasts compared with their eventual totals.
+     flipbook of recent nowcasts compared with their eventual totals.
    * `descriptive_figures.R`: makes seasonality, day-of-week, and reporting-delay figures.
    * `parameter_sweep.R`: compares 20 combinations of two model settings to help you
      choose. The sweep takes several hours, and later runs reuse the saved results
