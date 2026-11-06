@@ -85,6 +85,9 @@ CFG <- list(
   ## descriptive_figures.R). To evaluate the season's last 7-day periods, reports_through
   ## must be at least this many days after record_end.
   eventual_days_final = 30L,
+  ## The weekday on which 7-day periods end in the post-season figures and numbers
+  ## (0 = Sunday through 6 = Saturday). 2L is Tuesday.
+  review_weekday = 2L,
 
   ## ---- Figures ----
   ## Saved PNGs are drawn at their printed size, at most fig_max_width inches wide and
@@ -123,6 +126,9 @@ if (!isTRUE(CFG$eventual_days_final >= CFG$max_delay))
   stop("CFG$eventual_days_final (", CFG$eventual_days_final, ") must be at least max_delay (",
        CFG$max_delay, "). The final eventual totals must include every case the nowcast ",
        "estimates.")
+if (length(CFG$review_weekday) != 1L || !isTRUE(CFG$review_weekday %in% 0:6))
+  stop("CFG$review_weekday must be one whole number from 0 for Sunday through 6 for Saturday, ",
+       "such as 2L for Tuesday.")
 
 # ---------------------------------------------------------------------------
 # FUNCTIONS
@@ -412,14 +418,6 @@ read_cyc_counts <- function(path) {
 .in_months <- function(m, sm)
   if (sm[1] <= sm[2]) m >= sm[1] & m <= sm[2] else m >= sm[1] | m <= sm[2]
 
-# A 7-day period, given by its last day, is in season if its Wednesday falls in
-# cfg$season_months. Standard epidemiological (MMWR) weeks are assigned to a year by the
-# same rule.
-.in_season <- function(week_ending, cfg) {
-  if (is.null(cfg$season_months)) return(rep(TRUE, length(week_ending)))
-  .in_months(data.table::month(.win_wed(as.Date(week_ending))), as.integer(cfg$season_months))
-}
-
 # A date is in season if it falls in cfg$season_months. The evaluation and the sweep use
 # this for as-of dates and for 7-day periods by their last day, which is the as-of date
 # of the period's same-week nowcast.
@@ -442,7 +440,7 @@ read_cyc_counts <- function(path) {
 
 # The season a date belongs to, named by the calendar year its in-season months begin
 # (October 2025 to March 2026 is the 2025 season). .season_of() takes a 7-day window's
-# end and uses its Wednesday, as .in_season() does. .season_of_date() takes a single day.
+# end and uses its Wednesday. .season_of_date() takes a single day.
 .season_of_date <- function(d, cfg) {
   d <- as.Date(d); b <- .season_boundary(cfg)
   first <- if (is.null(cfg$season_months)) 1L else as.integer(cfg$season_months[1])
@@ -458,12 +456,11 @@ read_cyc_counts <- function(path) {
 }
 
 # The week of the year (MMWR). In a season that crosses the new year, weeks after
-# January 1 continue past 53 and sort in order. .week_label() undoes the shift.
+# January 1 continue past 53 and sort in order.
 .season_week <- function(week_ending, cfg) {
   wed <- .win_wed(as.Date(week_ending))
   .mmwr_week(wed) + 53L * (data.table::month(wed) < .season_boundary(cfg))
 }
-.week_label <- function(w) ifelse(w > 53L, w - 53L, w)
 
 # First and last day of season s's in-season months. With no season, the calendar year.
 .season_dates <- function(s, cfg) {
@@ -905,7 +902,8 @@ plot_cyc_seasonal <- function(dt, cfg, bins, asof) {
   pp <- .pi_pct(.pi_levels(cfg))
   rl <- cfg$reference_label
   caption <- sprintf(paste0("Lines show 7-day totals by %s for %s (thick solid line) and ",
-                            "earlier seasons (see legend), aligned by week of the year. For the recent, ",
+                            "earlier seasons (see legend). Earlier seasons' 7-day periods are aligned ",
+                            "by MMWR week. For the recent, ",
                             "still-incomplete weeks, the dashed line is the nowcast (median) with its ",
                             "%d%% and %d%% prediction intervals (PIs, darker and lighter bands), and ",
                             "hollow points are the cases reported so far (within %d days of the %s). ",
