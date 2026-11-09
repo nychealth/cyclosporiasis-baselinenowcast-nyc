@@ -64,16 +64,13 @@ evaluates the 2026 nowcasts after the season ends.
      choose. The sweep takes several hours, and later runs reuse the saved results
      (`parameter_sweep.rds`). You can skip the sweep, because our chosen settings are
      already in the configuration.
-   * `evaluation.R`: evaluates the 2023–2025 and 2026 seasons' nowcasts. After the 2026
-     season, the script also splits each nowcast's error into sources, such as late reports
-     and changes in reporting delays. The script compares the season's reporting delays and
-     nowcast accuracy with the earlier seasons and makes a post-season flipbook. The first run takes an hour or more and saves the past
-     nowcasts to `past_nowcasts.rds`. Later runs reuse the file unless the data, settings,
-     code, or baselinenowcast version change. The file also records each as-of date on which the model could not make a nowcast,
-     and the number of retrospective nowcasts behind each date's prediction intervals. A
-     retrospective nowcast uses only the cases reported by one of the days just before the
-     as-of date. The width of the prediction intervals is set from the differences between
-     the retrospective nowcasts and the cases reported by the as-of date.
+   * `evaluation.R`: before the season, scores the nowcasts the settings would have made
+     in the past seasons. After the season, the script also compares that season's
+     reporting delays and nowcast accuracy with the past seasons, splits each nowcast's
+     error into sources such as late reports and changes in reporting delays, and makes a
+     post-season flipbook. The first run takes an hour or more and saves the past nowcasts
+     to `past_nowcasts.rds`, which later runs reuse unless the data, settings, code, or
+     baselinenowcast version change.
 
 By default, the scripts nowcast as of July 14, 2026, the date used in the manuscript, using
 only reports received by then. To nowcast as of another date in our data, set
