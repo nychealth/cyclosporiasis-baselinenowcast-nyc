@@ -15,9 +15,9 @@ report date, and support a yearly routine:
 * **Before the season,** choose settings from past seasons and check how nowcasts made
   with those settings would have performed.
 * **During the season,** use those settings daily to nowcast recent 7-day totals and
-  their prediction intervals. Visualize the current nowcast alongside past seasons, and
-  show recent performance with a flipbook of earlier nowcasts compared with their eventual
-  totals. Both visuals can support leadership briefings.
+  their prediction intervals. Plot the current nowcast alongside past seasons, and show
+  recent performance with a flipbook of earlier nowcasts compared with their eventual
+  totals. The figure and flipbook can support leadership briefings.
 * **After the season,** evaluate how the nowcasts performed compared with the cases
   eventually reported.
 
@@ -49,6 +49,7 @@ evaluates the 2026 nowcasts after the season ends.
    remotes::install_version("baselinenowcast", version = "0.2.0")
    remotes::install_version("scoringutils", version = "2.3.0")
    install.packages("gifski")   # optional, for the animated flipbook (1.32.0.2)
+   install.packages("ggridges") # optional, for the post-season delay distribution figure (0.5.7)
    ```
 4. Run the scripts in this order. In each script, run everything above the `RUN` line once,
    then run the steps below the `RUN` line one at a time. Lines starting with `##` explain
@@ -58,13 +59,15 @@ evaluates the 2026 nowcasts after the season ends.
      comparing the current season's weekly counts and nowcasts with past seasons, and a
      flipbook of recent nowcasts compared with their eventual totals.
    * `descriptive_figures.R`: makes seasonality, day-of-week, and reporting-delay figures.
+     After the season, it also shows how reporting delays shifted during that season.
    * `parameter_sweep.R`: compares 20 combinations of two model settings to help you
      choose. The sweep takes several hours, and later runs reuse the saved results
      (`parameter_sweep.rds`). You can skip the sweep, because our chosen settings are
      already in the configuration.
-   * `evaluation.R`: evaluates the 2023–2025 and 2026 seasons' nowcasts, compares the
-     2026 season's reporting delays and nowcast accuracy with the earlier seasons, and
-     makes a post-season flipbook. The first run takes an hour or more and saves the past
+   * `evaluation.R`: evaluates the 2023–2025 and 2026 seasons' nowcasts. After the 2026
+     season, the script also splits each nowcast's error into sources, such as late reports
+     and changes in reporting delays. The script compares the season's reporting delays and
+     nowcast accuracy with the earlier seasons and makes a post-season flipbook. The first run takes an hour or more and saves the past
      nowcasts to `past_nowcasts.rds`. Later runs reuse the file unless the data, settings,
      code, or baselinenowcast version change. The file also records each as-of date on which the model could not make a nowcast,
      and the number of retrospective nowcasts behind each date's prediction intervals. A
@@ -122,7 +125,7 @@ Load the data in `nowcast.R` and check the printed case count and dates.
 
 ### Choose the model settings (`parameter_sweep.R`)
 `scale_factor` sets how much past data each nowcast uses, as a multiple of `max_delay`,
-and `prop_delay` sets the share of that past data, the most recent dates, used to estimate
+and `prop_delay` sets the proportion of that past data, the most recent dates, used to estimate
 the reporting delay. Each remaining date adds one retrospective nowcast, and the
 retrospective nowcasts set how wide the prediction intervals are. The sweep
 compares 20 combinations on the past seasons. In `fig_select` and `tab_settings`, look for
@@ -155,7 +158,7 @@ using the reports received through yesterday.
 ### After the season (`evaluation.R`)
 Set `eventual_days_final` to the delay by which nearly all of the season's cases were
 reported, such as the `delay_days` value in the 0.99 row of `f3_ps$thresholds`
-(`descriptive_figures.R`). The delay must be at least `max_delay`, and the eventual totals
+(Step 5 of `descriptive_figures.R`). The delay must be at least `max_delay`, and the eventual totals
 then include reports that arrive after `max_delay`. To evaluate the season's last 7-day
 periods, `reports_through` must be at least `eventual_days_final`
 days after `record_end`. Then run `evaluation.R` to compare the season's nowcasts with
