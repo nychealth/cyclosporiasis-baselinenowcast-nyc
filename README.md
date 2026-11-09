@@ -14,7 +14,7 @@ The scripts take daily case counts by reference date (for example, diagnosis dat
 report date, and support a yearly routine:
 * **Before the season,** choose settings from past seasons and check how nowcasts made
   with those settings would have performed.
-* **During the season,** use those settings daily to nowcast recent 7-day totals and
+* **During the season,** use those settings to nowcast recent 7-day totals and
   their prediction intervals. Plot the current nowcast alongside past seasons, and show
   recent performance with a flipbook of earlier nowcasts compared with their eventual
   totals. The figure and flipbook can support leadership briefings.
@@ -58,25 +58,22 @@ evaluates the 2026 nowcasts after the season ends.
    * `nowcast.R`: loads the settings and data, then makes the nowcast, a figure
      comparing the current season's weekly counts and nowcasts with past seasons, and a
      flipbook of recent nowcasts compared with their eventual totals.
-   * `descriptive_figures.R`: makes seasonality, day-of-week, and reporting-delay figures.
-     After the season, it also shows how reporting delays shifted during that season.
+   * `descriptive_figures.R`: makes seasonality, day-of-week, and reporting-delay figures,
+     before and after the season.
    * `parameter_sweep.R`: compares 20 combinations of two model settings to help you
      choose. The sweep takes several hours, and later runs reuse the saved results
      (`parameter_sweep.rds`). You can skip the sweep, because our chosen settings are
      already in the configuration.
-   * `evaluation.R`: before the season, scores the nowcasts the settings would have made
-     in the past seasons. After the season, the script also compares that season's
-     reporting delays and nowcast accuracy with the past seasons, splits each nowcast's
-     error into sources such as late reports and changes in reporting delays, and makes a
-     post-season flipbook. The first run takes an hour or more and saves the past nowcasts
-     to `past_nowcasts.rds`, which later runs reuse unless the data, settings, code, or
-     baselinenowcast version change.
+   * `evaluation.R`: scores the nowcasts the settings would have made in the past seasons,
+     and evaluates the current season after it ends. The first run takes an hour or more
+     and saves the past nowcasts to `past_nowcasts.rds`, which later runs reuse unless the
+     data, settings, code, or baselinenowcast version change.
 
 By default, the scripts nowcast as of July 14, 2026, the date used in the manuscript, using
 only reports received by then. To nowcast as of another date in our data, set
 `asof` in the configuration to a date from April 20, 2023 (the first date with
-enough past data for the settings) to August 31, 2026. For daily nowcasts on
-current data, see [Real-time daily nowcasting](#real-time-daily-nowcasting-nowcastr).
+enough past data for the settings) to August 31, 2026. For nowcasts on current data,
+see [Real-time nowcasting](#real-time-nowcasting-nowcastr).
 
 ## Using your own data
 Most settings in the configuration (`CFG`, at the top of `nowcast.R`) were chosen from
@@ -110,7 +107,7 @@ Load the data in `nowcast.R` and check the printed case count and dates.
 * `season_months`: the first and last months of the season, such as `c(5L, 8L)` for May
   through August. Some diseases have a standard surveillance season, such as October
   through mid-May for influenza in the United States. Otherwise, the seasonality figure (`f1`) shows weekly counts across all years
-  of your data to help you decide. A season may cross the new year, as `c(10L, 5L)`
+  of your data to help you decide. A season can cross the new year, as `c(10L, 5L)`
   does, and each season is then named by its starting year. For a disease without a
   seasonal pattern, set `season_months = NULL`. Every date is then in season, and seasons
   are calendar years.
@@ -122,8 +119,8 @@ Load the data in `nowcast.R` and check the printed case count and dates.
 
 ### Choose the model settings (`parameter_sweep.R`)
 `scale_factor` sets how much past data each nowcast uses, as a multiple of `max_delay`,
-and `prop_delay` sets the proportion of that past data, the most recent dates, used to estimate
-the reporting delay. Each remaining date adds one retrospective nowcast, and the
+and `prop_delay` sets the proportion of that past data, taken from the most recent dates,
+that estimates the reporting delay. Each remaining date adds one retrospective nowcast, and the
 retrospective nowcasts set how wide the prediction intervals are. The sweep
 compares 20 combinations on the past seasons. In `fig_select` and `tab_settings`, look for
 combinations whose `Mean WIS` (the [weighted interval score](#glossary), a measure of
@@ -147,21 +144,22 @@ eventual totals:
 * `fig_runday`: accuracy by the day of the week the nowcast is run, to show which run
   days, if any, to avoid.
 
-### Real-time daily nowcasting (`nowcast.R`)
+### Real-time nowcasting (`nowcast.R`)
 Under "Routine run" in `CFG`, set `asof`, `record_end`, and `reports_through` to `NULL`.
-Then run `nowcast.R` daily during the season. Each run nowcasts as of yesterday,
-using the reports received through yesterday.
+Then run `nowcast.R` during the season, avoiding any run days that `fig_runday` shows to
+be less accurate (in our data, weekends). Each run nowcasts as of yesterday, using the
+reports received through yesterday.
 
 ### After the season (`evaluation.R`)
-1. Run Step 5 of `descriptive_figures.R` to see how the season's reporting delays
-   compared with past seasons and shifted during the season.
-2. Set `eventual_days_final` to the delay by which nearly all of the season's cases were
-   reported, such as the `delay_days` value in the 0.99 row of `f3_ps$thresholds`. To
-   evaluate the season's last 7-day periods, set `reports_through` at least
-   `eventual_days_final` days after `record_end`.
-3. Run Step 3 of `evaluation.R` to compare the season's nowcast accuracy with the past
-   seasons, show each weekly nowcast against the final eventual totals, and split each
-   nowcast's error into its sources.
+* Run Step 5 of `descriptive_figures.R` to see how the season's reporting delays
+  compared with past seasons and shifted during the season.
+* Set `eventual_days_final` to the delay by which nearly all of the season's cases were
+  reported, such as the `delay_days` value in the 0.99 row of `f3_ps$thresholds`. To
+  evaluate the season's last 7-day periods, set `reports_through` at least
+  `eventual_days_final` days after `record_end`.
+* Run Step 3 of `evaluation.R` to compare the season's nowcast accuracy with the past
+  seasons, show each weekly nowcast against the final eventual totals, and split each
+  nowcast's error into its sources.
 
 ### Before the next season
 Set `current_year` to the next season. Then repeat the stages from
@@ -175,7 +173,8 @@ Set `current_year` to the next season. Then repeat the stages from
 * **Coverage:** how often a prediction interval contains the eventual total.
 * **Eventual total:** a 7-day total that includes cases reported within `max_delay` days of
   the reference date (provisional, used to choose and check the settings) or
-  `eventual_days_final` days (final, used to evaluate nowcasts after a season ends).
+  `eventual_days_final` days (the final eventual total, used to evaluate nowcasts after a
+  season ends).
 * **Horizon:** days between the end of a 7-day period and the as-of date, such as 0 (same
   week), 7 (1 week prior), and so on for each multiple of 7 less than `max_delay`.
 * **In season:** the months set by `season_months`. The evaluation uses only nowcasts made
