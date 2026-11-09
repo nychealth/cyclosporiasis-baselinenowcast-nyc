@@ -153,13 +153,15 @@ Then run `nowcast.R` daily during the season. Each run nowcasts as of yesterday,
 using the reports received through yesterday.
 
 ### After the season (`evaluation.R`)
-Set `eventual_days_final` to the delay by which nearly all of the season's cases were
-reported, such as the `delay_days` value in the 0.99 row of `f3_ps$thresholds`
-(Step 5 of `descriptive_figures.R`). The delay must be at least `max_delay`, and the eventual totals
-then include reports that arrive after `max_delay`. To evaluate the season's last 7-day
-periods, `reports_through` must be at least `eventual_days_final`
-days after `record_end`. Then run `evaluation.R` to compare the season's nowcasts with
-their eventual totals.
+1. Run Step 5 of `descriptive_figures.R` to see how the season's reporting delays
+   compared with past seasons and shifted during the season.
+2. Set `eventual_days_final` to the delay by which nearly all of the season's cases were
+   reported, such as the `delay_days` value in the 0.99 row of `f3_ps$thresholds`. To
+   evaluate the season's last 7-day periods, set `reports_through` at least
+   `eventual_days_final` days after `record_end`.
+3. Run Step 3 of `evaluation.R` to compare the season's nowcast accuracy with the past
+   seasons, show each weekly nowcast against the final eventual totals, and split each
+   nowcast's error into its sources.
 
 ### Before the next season
 Set `current_year` to the next season. Then repeat the stages from
