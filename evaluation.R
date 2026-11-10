@@ -2,7 +2,9 @@
 # To check how accurate the nowcasts would have been, this script rebuilds the nowcast
 # that would have been made on each in-season day, using only the reports available
 # then, and compares each with its eventual total. Run it before the season to check the
-# settings on the past seasons, and after the season to evaluate that season.
+# settings on the past seasons. Run it after the season to evaluate that season and to
+# split each nowcast's error into sources, such as late reports and changes in reporting
+# delays.
 #
 # Uses the settings, functions, and data loaded by nowcast.R. Run that file first.
 # =============================================================================
@@ -139,12 +141,10 @@ plot_nowcast_status <- function(fit, cfg = CFG, years = NULL) {
                        else paste(.season_label(yrs, cfg), collapse = " to ")),
        caption = paste(sprintf(paste(
          "Each bar is one in-season as-of date. baselinenowcast estimates the prediction",
-         "intervals from %d retrospective nowcasts. baselinenowcast leaves out a retrospective",
-         "nowcast when no case in its delay window was reported on its %s. Gold bars mark the",
-         "as-of dates with fewer than %d."), n_alloc, cfg$reference_label, n_alloc),
-         if (fewer) paste("The prediction intervals on those dates rest on less data, and further",
-                          "investigation might be warranted to determine whether those prediction",
-                          "intervals were miscalibrated."),
+         "intervals from %d retrospective nowcasts. The package leaves out a retrospective",
+         "nowcast when no case in its delay window was reported on its %s."), n_alloc, cfg$reference_label),
+         if (fewer) sprintf(paste("For as-of dates with fewer than %d retrospective nowcasts (gold bars), the",
+                                  "prediction interval width is less certain."), n_alloc),
          nf_txt))
 }
 
@@ -376,6 +376,9 @@ reported_band_table <- function(val) {
 # Coverage by horizon against the targets (dashed), pooled (thick) and for each season
 # (thin, when val spans more than one). Above target means the prediction intervals are
 # wider than needed, and below means they are too narrow.
+# The seasons `val` scored, for figure titles, as "2023–2025 seasons" or "2026 season".
+.val_seasons <- function(val) .seasons_label(val$scores$epiyear, val$seasons)
+
 plot_validation <- function(val) {   # levels come from val (what was validated)
   bh  <- as.data.table(val$by_horizon)[order(horizon)]
   pc  <- .pi_pct(.pi_levels(list(pi_levels = val$levels)))
@@ -441,11 +444,11 @@ plot_validation <- function(val) {   # levels come from val (what was validated)
           legend.position = "top", legend.justification = "right",
           legend.direction = "horizontal", legend.margin = margin(0, 0, 0, 0),
           legend.key.width = unit(1.1, "cm"))   # long enough to show each line type
-  title <- "Prediction interval coverage by horizon"
+  title <- paste0("Prediction interval coverage by horizon, ", .val_seasons(val))
   # `body` is the caption without the evaluation period, for the combined figure.
-  body <- paste0(sprintf("Share of 7-day periods whose eventual total fell inside the %d%% and %d%% ", pc[1], pc[2]),
-                 "prediction intervals, by horizon",
-                 if (!is.null(yl)) ", for all seasons pooled (thick solid line) and each season (see legend)," else ",",
+  body <- paste0(sprintf("Percentage of 7-day periods whose eventual total fell inside the %d%% and %d%% ", pc[1], pc[2]),
+                 "prediction intervals",
+                 if (!is.null(yl)) ", for all seasons pooled (thick solid line) and each season (see legend)," else "",
                  " against the targets (dashed).",
                  if (n_missing) " Only horizons with an estimable prediction interval are shown.")
   list(plot = p, title = title, caption = paste(body, .eval_scope(val)), body = body)
@@ -479,7 +482,7 @@ plot_wis_validation <- function(val) {   # named apart from scoringutils' plot_w
     theme(panel.grid.minor = element_blank(), legend.direction = "vertical",
           legend.justification = c(1, 1), legend.background = element_blank(),
           legend.position = "inside", legend.position.inside = c(0.98, 0.98))
-  title <- "Weighted interval score (WIS) decomposition by horizon"
+  title <- paste0("Weighted interval score (WIS) decomposition by horizon, ", .val_seasons(val))
   body  <- paste("Mean WIS (lower is better, given above each bar), split into prediction interval",
                  "width (dispersion), over-prediction, and under-prediction.")
   list(plot = p, title = title, caption = paste(body, .eval_scope(val)), body = body)
@@ -492,7 +495,8 @@ plot_coverage_wis <- function(val) {
   # Panel letters as in the season review, such as "A."
   p <- a$plot / b$plot + patchwork::plot_annotation(tag_levels = "A", tag_suffix = ".") &
     theme(plot.tag = element_text(size = rel(1)))
-  title <- "Prediction interval coverage (A) and weighted interval score (WIS) decomposition (B) by horizon"
+  title <- paste0("Prediction interval coverage (A) and weighted interval score (WIS) decomposition (B) by horizon, ",
+                  .val_seasons(val))
   caption <- paste("(A)", a$body, "(B)", b$body, .eval_scope(val))
   list(plot = p, title = title, caption = caption)
 }
@@ -501,7 +505,7 @@ plot_coverage_wis <- function(val) {
 # WIS, MAE, and completeness at run time by run day (in season, same-week horizon). Look
 # for a smooth pattern across days. Each day's sample is small and overlaps the others,
 # which makes the single best day partly luck.
-plot_weekday_diagnostics <- function(val, cfg = CFG) {   # cfg names the disease and jurisdiction
+plot_weekday_diagnostics <- function(val) {
   bw <- as.data.table(val$by_weekday_error)
   if (!nrow(bw)) { message("No same-week nowcasts to show by run day."); return(invisible(NULL)) }
   # The two error measures first, then the completeness that might explain them.
@@ -522,13 +526,11 @@ plot_weekday_diagnostics <- function(val, cfg = CFG) {   # cfg names the disease
     theme(panel.grid.minor = element_blank())
   n_runs <- if (length(unique(bw$n)) == 1L) as.character(bw$n[1]) else
               sprintf("%d to %d", min(bw$n), max(bw$n))
-  title <- paste0("Nowcast quality by run day for ", cfg$disease, " cases among ", cfg$jurisdiction,
-                  " residents")
-  caption <- paste0("Same-week horizon, by run day. A run uses reports through the day before.",
+  title <- paste0("Nowcast quality by run day, ", .val_seasons(val))
+  caption <- paste0("Same-week horizon.",
                     if (bw$scope[1] == "all") " All weeks, in and out of season." else "",
-                    " Each bar averages the ", n_runs, " runs made on that weekday across the ",
-                    "scored seasons. Nowcasts made on consecutive days cover overlapping 7-day ",
-                    "periods, which makes neighboring bars related. Read the pattern across days. ",
+                    " Each bar averages the ", n_runs, " runs made on that weekday. Nowcasts made on consecutive days cover overlapping 7-day ",
+                    "periods, which makes neighboring bars related. ",
                     .eval_scope(val))
   list(plot = p, title = title, caption = caption)
 }
@@ -668,7 +670,7 @@ get_cyc_fit <- function(dt, cfg, rebuild = FALSE, cache_file = "past_nowcasts.rd
           "prediction intervals based on fewer retrospective nowcasts than the settings specify (see ",
           "nowcast_status_table()).")
   # Both eventual totals. Weeks old enough for the provisional total (max_delay days) are
-  # kept, and `eventual` (the final total) stays NA until the week is eventual_days_final
+  # kept, and `eventual` (the final eventual total) stays NA until the week is eventual_days_final
   # days old.
   tr_rt <- setnames(.cyc_eventual(dt, cfg, cfg$max_delay), "eventual", "eventual_provisional")
   hist  <- merge(hist, tr_rt, by = "week_ending")
@@ -685,14 +687,15 @@ get_cyc_fit <- function(dt, cfg, rebuild = FALSE, cache_file = "past_nowcasts.rd
 # ===========================================================================
 # SEASON REVIEW (after the season). One season against the others, week by week, for
 # cases, reporting delay, and nowcast accuracy and error, on the 7-day periods the seasonal
-# figure uses.
+# figure uses. Then each nowcast's error, split into sources such as late reports and
+# changes in reporting delays.
 #
 # Reporting measures for the 7-day periods ending on `weekday`, at the `days` standard.
 # Counts cases reported within `days` of the reference date. A period must lie inside the
 # record, have `days` of reports after its last day, and end in season, the rule the scores
 # use. year is the season and week the week within it (.season_week()). A period with no
 # cases has cases = 0 and NA for the other measures. Mean delay is averaged over cases.
-# pct_late is the share reported after cfg$max_delay days.
+# pct_late is the percentage reported after cfg$max_delay days.
 .period_reporting <- function(dt, cfg, days, weekday = cfg$review_weekday) {
   ends <- seq(.record_start(cfg, min(dt$reference_date)) + 6L, .record_end(cfg, max(dt$report_date)), by = "day")
   ends <- ends[as.integer(format(ends, "%w")) == weekday & .in_season_date(ends, cfg) &
@@ -728,7 +731,7 @@ plot_season_review <- function(dt, val, cfg, focus_year = cfg$current_year,
   m_lab <- c(cases = sprintf("Weekly cases (within %d days)", days),
              mean_delay = "Mean reporting delay (days)",
              pct_7 = "% reported within 7 days",
-             pct_late = sprintf("%% reported on days %d to %d", cfg$max_delay + 1L, days),
+             pct_late = sprintf("%% reported on days %d–%d", cfg$max_delay + 1L, days),
              setNames(paste0("Log WIS, ", hz(horizons)), paste0("wis_", horizons)),
              setNames(paste0("Error (cases), ", hz(horizons)), paste0("me_", horizons)))
   # Panel letters in reading order, left to right and then top to bottom.
@@ -777,10 +780,9 @@ plot_season_review <- function(dt, val, cfg, focus_year = cfg$current_year,
   prev_lab <- if (identical(.season_label(pr[1], cfg), as.character(pr[1]))) paste(pr, collapse = "–")
               else paste(.season_label(pr, cfg), collapse = " to ")
   sm <- cfg$season_months
-  title <- sprintf(paste0("Weekly %s cases, reporting delay, and nowcast accuracy and error among %s ",
-                          "residents, %s%s compared with %s"), cfg$disease, cfg$jurisdiction,
-                   if (is.null(sm)) "" else sprintf("%s through %s, ", month.name[sm[1]], month.name[sm[2]]),
-                   foc_lab, prev_lab)
+  title <- sprintf("Weekly cases, reporting delay, and nowcast accuracy and error, %s compared with %s",
+                   if (is.null(sm)) foc_lab else paste(foc_lab, "season"),
+                   if (is.null(sm)) prev_lab else paste("the", prev_lab, "seasons"))
   # "same-week, 0-day" and "1-week-prior, 7-day", which sit inside the caption's parentheses.
   ha <- sub(" \\((.*)\\)", ", \\1", .horizon_adj(horizons))
   # As-of dates in the focus season with no nowcast.
@@ -789,12 +791,13 @@ plot_season_review <- function(dt, val, cfg, focus_year = cfg$current_year,
   caption <- paste(
     sprintf(paste("Each point is one 7-day period ending on a %s, for %s (thick solid line) and earlier",
                   "seasons (see legend). Earlier seasons' 7-day periods are aligned by MMWR week."),
-            format(as.Date("2023-01-01") + weekday, "%A"), foc_lab),
+            .weekday_name(weekday), foc_lab),
     sprintf(paste("Panel A shows the final eventual total (cases reported within %d days of the %s).",
-                  "Panels B to D show how quickly those cases were reported. Panels E to H score each",
-                  "period's nowcast %s (%s horizon, left) and %d days later (%s horizon, right)."),
-            days, cfg$reference_label,
-            if (horizons[1] == 0L) "as of the period's last day" else sprintf("%d days after the period's last day", horizons[1]),
+                  "Panels E to H score the nowcasts",
+                  "from weekly %s runs, which use reports through %s. Each period is scored from the run %s",
+                  "(%s horizon, left) and the run %d days later (%s horizon, right)."),
+            days, cfg$reference_label, .weekday_name((weekday + 1L) %% 7L), .weekday_name(weekday),
+            if (horizons[1] == 0L) "the day after the period ends" else sprintf("%d days after the period ends", horizons[1] + 1L),
             ha[1], horizons[2] - horizons[1], ha[2]),
     "Log WIS is the weighted interval score after taking log(x + 1) of both the final eventual total and",
     "the nowcast's quantiles, which measures relative error (Bosse et al. 2023). Lower is better.",
@@ -842,7 +845,7 @@ plot_season_review <- function(dt, val, cfg, focus_year = cfg$current_year,
 # against the final eventual totals (cfg$eventual_days_final), which were known only
 # after the season. Each frame uses only the reports received by its as-of date. Frames
 # fall on `weekday` (0 = Sunday), by default cfg$review_weekday. The x-axis spans
-# the season and the weeks before it that the first frame nowcasts, which lets every
+# the frames and the weeks before them that the first frame nowcasts, which lets every
 # frame show its full nowcast. The static grid shows `n_grid` evenly spaced frames, and
 # the GIF shows them all. Writes files only when asked.
 make_postseason_flipbook <- function(dt, cfg, year = cfg$current_year, n_grid = 6L,
@@ -867,33 +870,191 @@ make_postseason_flipbook <- function(dt, cfg, year = cfg$current_year, n_grid = 
   # one, before the first frame.
   lead <- length(.cyc_horizons(cfg)) - 1L
   xlim <- c(min(ends) - 7L * lead, max(ends))
-  eventual <- ev_all[week_ending %in% seq(xlim[1], xlim[2], by = 7L)]
   frames <- lapply(ends, function(a)
     as.data.table(cyc_weekly_bins(dt, cfg, asof = a, n_bins = as.integer(a - xlim[1]) %/% 7L + 1L,
                                    draws_fn = draws_fn, note_withheld = FALSE))[week_ending >= xlim[1]])
+  # The animation starts at the first frame that shows a same-week nowcast. Earlier frames
+  # show only reported counts.
+  shown <- vapply(seq_along(ends), function(i)
+    isTRUE(frames[[i]][week_ending == ends[i] & horizon == 0L, nowcast_ok]), logical(1))
+  if (sum(cumsum(shown) > 0L) < 2L) {
+    message("No post-season flipbook for ", .season_label(year, cfg), ", since fewer than two weeks show a ",
+            "same-week nowcast.")
+    return(invisible(NULL))
+  }
+  keep <- cumsum(shown) > 0L
+  ends <- ends[keep]
+  xlim[1] <- min(ends) - 7L * lead
+  frames <- lapply(frames[keep], function(b) b[week_ending >= xlim[1]])
+  eventual <- ev_all[week_ending %in% seq(xlim[1], xlim[2], by = 7L)]
   ymax <- max(eventual$eventual, unlist(lapply(frames, function(b) b[type == "nowcast", hi_out])), na.rm = TRUE)
   ylim <- c(0, ymax * 1.05)
   nc_lab <- .fb_nc_lab(cfg)
-  plots <- Map(function(a, b) .cyc_flipbook_frame_plot(a, b, eventual, xlim, ylim, nc_lab, cfg), ends, frames)
+  eve_lab <- .fb_eve_lab(cfg, days)
+  plots <- Map(function(a, b) .cyc_flipbook_frame_plot(a, b, eventual, xlim, ylim, nc_lab, cfg, eve_lab), ends, frames)
 
   pick <- unique(round(seq(1L, length(ends), length.out = min(n_grid, length(ends)))))
-  grid <- .cyc_flipbook_grid_plot(ends[pick], frames[pick], eventual, xlim, ylim, nc_lab)
+  grid <- .cyc_flipbook_grid_plot(ends[pick], frames[pick], eventual, xlim, ylim, nc_lab, eve_lab)
 
   if (isTRUE(save_gif)  && is.null(gif_file))  gif_file  <- sprintf("flipbook_postseason_%d.gif", year)
   if (isTRUE(save_grid) && is.null(grid_file)) grid_file <- sprintf("flipbook_postseason_grid_%d.png", year)
   .write_flipbook(plots, grid, gif_file, grid_file, fps, cfg, Inf, what = "post-season flipbook")
-  title <- sprintf(paste0("Weekly nowcasts of %s cases among %s residents across the %s season ",
-                          "compared with the final eventual totals"), cfg$disease, cfg$jurisdiction,
+  title <- sprintf("Weekly nowcasts across the %s season compared with the final eventual totals",
                    .season_label(year, cfg))
   caption <- paste(sprintf(paste0("Each panel shows the nowcast as of one date (the panel label). The ",
                                   "final eventual total was known only after the season. The panels are ",
-                                  "%d of the %d weekly nowcasts, evenly spaced from %s to %s. The first %d ",
-                                  "weeks shown precede the season, which lets the earliest panels show ",
-                                  "their full nowcast."),
-                           length(pick), length(ends), .us_date(min(ends)), .us_date(max(ends)), lead),
-                   .fb_key_sentence(cfg, days))
+                                  "%d of the %d weekly nowcasts, spaced about evenly from %s to %s. The ",
+                                  "first nowcast is as of the first %s of the season with at least %d cases ",
+                                  "reported for its 7-day period."),
+                           length(pick), length(ends), .us_date(min(ends)), .us_date(max(ends)),
+                           .weekday_name(format(min(ends), "%w")), .cyc_min_count(cfg)),
+                   .fb_key_sentence(cfg, days, eve_lab))
   invisible(list(plot = grid, title = title, caption = caption, plots = plots, asof_dates = ends,
                  eventual = eventual, xlim = xlim, ylim = ylim))
+}
+
+# Splits each scored nowcast's error into parts, for 7-day periods ending on `weekday` in
+# the `year` season. `val` is validate_cyc() with standard = "final". Each run's delay
+# estimate and point nowcast are refit with the package's estimate_delay() and
+# apply_delay(), using only the reports available at run time. With seen the cases
+# reported so far and F the proportion the delay estimate expects reported for each
+# diagnosis date,
+#   delay_part = sum(seen / F) - eventual (reports within max_delay days)
+#   added      = point nowcast - sum(seen / F)
+#   draws      = scored nowcast (median of the draws) - point nowcast
+#   late       = final (reports within eventual_days_final days) - eventual
+#   error      = nowcast - final = delay_part + added + draws - late
+error_parts <- function(dt, val, cfg, year = cfg$current_year, horizons = c(0L, 7L),
+                        weekday = cfg$review_weekday) {
+  if (!identical(val$standard$type, "final"))
+    stop("val must be scored with standard = \"final\" (", cfg$eventual_days_final,
+         " days), which supplies the late reports.")
+  dt   <- as.data.table(dt)
+  md   <- as.integer(cfg$max_delay); days <- as.integer(val$standard$days)
+  x <- dt[report_date >= reference_date][, delay := as.integer(report_date - reference_date)][delay <= days]
+  x[, period := reference_date + ((weekday - as.integer(format(reference_date, "%w"))) %% 7L)]
+  sc <- as.data.table(val$scores)[horizon %in% horizons & !is.na(nowcast) &
+                                    as.integer(format(week_ending, "%w")) == weekday &
+                                    .season_of_date(week_ending, cfg) == year,
+                                  .(period = week_ending, horizon = as.integer(horizon), nowcast)]
+  if (!nrow(sc)) stop("val has no scored nowcasts for periods ending on weekday ", weekday,
+                      " in the ", .season_label(year, cfg), " season.")
+  sc[, asof := period + horizon]
+  tot <- x[period %in% sc$period, .(eventual = sum(count[delay <= md]), final = sum(count)), by = period]
+  rt <- .cyc_full_triangle(dt, cfg)
+  fit_one <- function(a) {
+    snap <- .trim_to_recent(.cyc_snapshot(rt, a), .hist_rows(cfg))
+    if (is.null(snap) || !nrow(snap)) return(NULL)
+    n_d <- suppressMessages(allocate_reference_times(snap, scale_factor = cfg$scale_factor,
+                              prop_delay = cfg$prop_delay, validate = FALSE))$n_history_delay
+    pmf <- tryCatch(as.numeric(suppressMessages(estimate_delay(snap, n = n_d, validate = FALSE))),
+                    error = function(e) NULL)
+    if (is.null(pmf)) return(NULL)
+    pt <- unclass(suppressMessages(apply_delay(snap, pmf, validate = FALSE)))
+    list(cdf = cumsum(pmf),
+         d = data.table(reference_date = as.Date(rownames(snap)), seen = rowSums(unclass(snap), na.rm = TRUE),
+                        point = rowSums(pt, na.rm = TRUE)))
+  }
+  asofs <- sort(unique(sc$asof))
+  fits <- setNames(lapply(asofs, fit_one), as.character(asofs))
+  res <- rbindlist(lapply(seq_len(nrow(sc)), function(i) {
+    p <- sc$period[i]; a <- sc$asof[i]; f <- fits[[as.character(a)]]
+    if (is.null(f)) return(NULL)
+    s <- f$d[reference_date > p - 7L & reference_date <= p]
+    k <- pmin(as.integer(a - s$reference_date), md) + 1L   # dates past max_delay are fully reported
+    data.table(period = p, horizon = sc$horizon[i], seen = sum(s$seen), nowcast = sc$nowcast[i], point = sum(s$point),
+               scaled = sum(fifelse(s$seen == 0, 0, s$seen / f$cdf[k])))
+  }))
+  if (!nrow(res)) stop("No delay estimate could be fitted for any scored nowcast.")
+  res <- tot[res, on = "period"]
+  res[is.na(eventual), `:=`(eventual = 0L, final = 0L)]   # a period with no cases
+  res[, `:=`(delay_part = scaled - eventual, added = point - scaled, draws = nowcast - point,
+             late = final - eventual, error = nowcast - final,
+             actual_pct = 100 * seen / eventual, delay_pct = 100 * seen / scaled)]
+  setorder(res, horizon, period)
+  setcolorder(res, c("period", "horizon"))
+  setattr(res, "days", c(max_delay = md, final = days))
+  setattr(res, "year", as.integer(year)); setattr(res, "weekday", as.integer(weekday))
+  res[]
+}
+
+# Opening sentences for the error-parts figure. `lead` names the mark, then come the weekly
+# runs and the run each panel shows.
+.parts_runs <- function(parts, lead) {
+  wd <- attr(parts, "weekday"); hz <- sort(unique(parts$horizon))
+  when <- if (0L %in% hz) ifelse(hz == 0L, "the day after the period ends", sprintf("%d days later", hz))
+          else sprintf("%d days after the period ends", hz + 1L)
+  who <- c(paste("Panel", LETTERS[1], "shows"), paste("panel", LETTERS[seq_along(hz)][-1]))
+  pan <- sprintf("%s the run %s (%s)", who, when, sub(" [(].*", "", .horizon_adj(hz)))
+  paste(sprintf("%s, for nowcasts from weekly %s runs, which use reports through %s.", lead,
+                .weekday_name((wd + 1L) %% 7L), .weekday_name(wd)),
+        paste0(.and_list(pan), "."))
+}
+
+# Period labels and one panel per horizon, for the error-parts figure.
+.parts_panels <- function(parts) {
+  cur <- copy(parts)
+  md_lab <- function(d) sprintf("%s %d", month.abb[as.integer(format(d, "%m"))], as.integer(format(d, "%d")))
+  cur[, per := factor(md_lab(period), levels = md_lab(sort(unique(period))))]
+  hz <- sort(unique(cur$horizon))
+  lab <- paste0(LETTERS[seq_along(hz)], ". ", .horizon_label(hz))
+  cur[, panel := factor(lab[match(horizon, hz)], levels = lab)][]
+}
+
+# Stacked bars of the parts from error_parts(), one panel per horizon, with the total
+# error as a diamond. The parts differ in lightness (dark blue, white, gray, light orange)
+# and each has a black outline, which keeps them distinct in black and white.
+plot_error_parts <- function(parts, cfg) {
+  d <- attr(parts, "days"); md <- d[["max_delay"]]; days <- d[["final"]]
+  cur <- .parts_panels(parts); year <- attr(parts, "year")
+  lv <- c("Error from the delay estimate", "Amount the method adds", "Median minus the point estimate",
+          sprintf("Reports on days %d–%d", md + 1L, days))
+  fills <- setNames(c("#1f4e79", "white", "#8c8c8c", "#f9cfa5"), lv)
+  l <- rbind(cur[, .(per, panel, k = 1L, cases = delay_part)], cur[, .(per, panel, k = 2L, cases = added)],
+             cur[, .(per, panel, k = 3L, cases = draws)],      cur[, .(per, panel, k = 4L, cases = -late)])
+  # Stacks positive parts upward and negative parts downward, in the order of lv.
+  setorder(l, panel, per, k)
+  l[, end := fifelse(cases >= 0, cumsum(pmax(cases, 0)), -cumsum(pmax(-cases, 0))), by = .(panel, per)]
+  l[, `:=`(x = as.integer(per), ymin = pmin(end - cases, end), ymax = pmax(end - cases, end),
+           part = factor(lv[k], levels = lv))]
+  err_lab <- "Total error, the sum of the parts"
+  p <- ggplot(l) +
+    geom_rect(aes(xmin = x - 0.4, xmax = x + 0.4, ymin = ymin, ymax = ymax, fill = part),
+              colour = "black", linewidth = 0.25) +
+    geom_hline(yintercept = 0, colour = "grey30", linewidth = 0.4) +
+    # A white diamond with a black edge shows on every fill.
+    geom_point(data = cur, aes(as.integer(per), error, shape = err_lab), size = 2.6, fill = "white", stroke = 0.8) +
+    facet_wrap(~panel, ncol = 1L) +   # one y-axis scale for comparing the panels
+    # The legend lists the parts top to bottom, as a bar shows them.
+    scale_fill_manual(values = fills, breaks = lv[c(2L, 1L, 3L, 4L)], name = NULL, drop = FALSE) +
+    scale_shape_manual(values = setNames(23, err_lab), name = NULL) +
+    scale_x_continuous(breaks = seq_along(levels(cur$per)), labels = levels(cur$per), expand = expansion(add = 0.6)) +
+    labs(x = "7-day period ending", y = "Error (cases)") +
+    guides(fill = guide_legend(ncol = 1L, order = 1), shape = guide_legend(order = 2)) +
+    .theme_cyc() +
+    theme(panel.grid = element_blank(), legend.position = "top", legend.box = "vertical", legend.justification = "left",
+          legend.box.just = "left", legend.margin = margin(0, 0, 0, 0), strip.background = element_blank(),
+          # The bars and the diamond are two legends. One key height and spacing keep the rows evenly spaced.
+          legend.key.height = unit(14, "pt"), legend.key.spacing.y = unit(5, "pt"), legend.spacing.y = unit(5, "pt"),
+          strip.text = element_text(hjust = 0), axis.text.x = element_text(angle = 45, hjust = 1))
+  ref_short <- sub(" date$", "", cfg$reference_label)
+  title <- paste0("Parts of the nowcast error by 7-day period of ", ref_short, ", ", .season_label(year, cfg), " season")
+  caption <- paste(
+    .parts_runs(parts, "Each bar splits the error for one 7-day period into four parts"),
+    sprintf("The error is the median of the nowcast's simulated values minus the final eventual total (cases reported within %d days of the %s).",
+            days, cfg$reference_label),
+    "Dark blue shows the error from the delay estimate.",
+    sprintf(paste("That error is the cases reported so far, scaled up by the proportion the delay estimate expects to have",
+                  "been reported, minus the eventual total of cases reported within %d days."), md),
+    sprintf("White shows the amount the method adds to each %s, summed over the 7-day period.", cfg$reference_label),
+    "The method adds this amount to give dates with no reports yet a positive nowcast, and adds the same amount to",
+    "every date, whatever its count. The amount grows as the delay estimate slows.",
+    "Gray shows the median of the nowcast's simulated values minus its point estimate.",
+    sprintf("Light orange shows reports on days %d–%d, beyond the period estimated by the nowcast settings.", md + 1L, days),
+    "These reports count only toward the final eventual total and therefore appear below zero.",
+    sprintf("The total errors match the %s season in panels G and H of the figure comparing that season with past seasons.", .season_label(year, cfg)))
+  list(plot = p, title = title, caption = caption,
+       data = cur[, .(period, horizon, delay_part, added, draws, late, error)])
 }
 
 # ===========================================================================
@@ -943,8 +1104,8 @@ summary_numbers <- function(fit, dt, cfg, asof = NULL) {
   for (i in seq_len(nrow(yh)))
     add("past seasons", sprintf("%d%% coverage, 1 week prior, %d", po, yh$epiyear[i]), pct(yh[[c_out]][i]))
   w <- as.data.table(vt$wis)
-  add("past seasons", "prediction interval width share of WIS, same week", pct(100 * w[horizon == 0, dispersion / wis]))
-  add("past seasons", "under-prediction share of WIS, 1 week prior", pct(100 * w[horizon == 7, underprediction / wis]))
+  add("past seasons", "prediction interval width as a percentage of WIS, same week", pct(100 * w[horizon == 0, dispersion / wis]))
+  add("past seasons", "under-prediction as a percentage of WIS, 1 week prior", pct(100 * w[horizon == 7, underprediction / wis]))
   # Uses the pooled rows of the run-day table, which keeps numbers in agreement with the
   # printed table.
   rd <- run_day_table(vt)
@@ -1011,9 +1172,9 @@ summary_numbers <- function(fit, dt, cfg, asof = NULL) {
                     cfg$eventual_days_final),
       if (diff(lr) < 0.005) sprintf("%.2f", lr[1]) else sprintf("%.2f to %.2f", lr[1], lr[2]))
   for (i in which(lt$horizon > 0L & lt$shortfall > 0))
-    add("current season", sprintf("late reports' share of the shortfall, horizon %d", lt$horizon[i]),
+    add("current season", sprintf("late reports as a percentage of the shortfall, horizon %d", lt$horizon[i]),
         pct(100 * lt$late[i] / lt$shortfall[i]))
-  # Share of in-season cases reported after the provisional standard (of those reported
+  # Percentage of in-season cases reported after the provisional standard (of those reported
   # within the final one), by season.
   wr <- .period_reporting(dt, cfg, cfg$eventual_days_final)[year %in% c(cfg$past_years, hy)]
   ls <- wr[, .(late = sum(pct_late * cases, na.rm = TRUE) / sum(cases)),
@@ -1081,8 +1242,7 @@ fit_cyc <- get_cyc_fit(dt_cyc, CFG, rebuild = FALSE)
 ## By season and month, the as-of dates with no nowcast, and those whose prediction
 ## intervals rest on fewer retrospective nowcasts than the settings specify. A date with no
 ## nowcast is missing from every score. nowcast_status_detail() lists each of those dates
-## and gives the reason for each date with no nowcast. The figure's caption says why a
-## retrospective nowcast is left out and when the gold-bar dates might warrant a closer look.
+## and gives the reason for each date with no nowcast.
 print(nowcast_status_table(fit_cyc))
 print(nowcast_status_detail(fit_cyc), nrows = 500)
 fig_status <- plot_nowcast_status(fit_cyc, CFG); fig_status$plot; print_caption(fig_status)
@@ -1150,6 +1310,13 @@ print(reported_band_table(val_cur30), row.names = FALSE)   # reports within even
 fb_post <- make_postseason_flipbook(dt_cyc, CFG); fb_post$plot; print_caption(fb_post)
 # for (p in fb_post$plots) print(p)    # page through every frame
 # make_postseason_flipbook(dt_cyc, CFG, save_gif = TRUE, save_grid = TRUE)
+## Splits each same-week and 1-week-prior nowcast's error into parts, and compares the
+## percentage reported with the percentage the delay estimate expected (actual_pct and
+## delay_pct). parts has each period's values.
+parts <- error_parts(dt_cyc, val_all, CFG)
+print(parts[, lapply(.SD, function(v) if (is.numeric(v)) round(v, 1) else v)], nrows = 200)
+fig_parts  <- plot_error_parts(parts, CFG);    fig_parts$plot;  print_caption(fig_parts)
+# save_cyc_fig("error_parts.png", fig_parts$plot, width = 6.5, height = 7)
 
 ## ---- Step 4: summary numbers -------------------------------------------------------
 ## Every number the manuscript quotes from this evaluation, labeled by topic. The current

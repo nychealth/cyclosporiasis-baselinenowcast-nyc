@@ -281,7 +281,7 @@ sweep_table <- function(sw, sc, years = NULL, hz = 0L, labels = FALSE) {
   out[]
 }
 
-# Caption sentences naming the as-of dates the sweep scored, for Figure 5 and Table S1.
+# Caption sentences naming the as-of dates the sweep scored, for the parameter-selection figure and the settings table.
 # Dates with no nowcast for any setting come first, with the reason recorded. Then come
 # the dates when only some settings had no nowcast, naming those settings and the reason,
 # and last the early dates when the largest settings had less past data than they specify.
@@ -399,7 +399,8 @@ plot_param_select <- function(sw, sc, years = NULL, hz = 0L,
           legend.key.width = unit(14, "pt"), legend.key.spacing.x = unit(6, "pt"),
           panel.grid.minor = element_blank(),
           strip.placement = "outside", strip.text.y.left = element_text(angle = 90))
-  title <- "Weighted interval score (WIS) and prediction interval coverage across parameter settings"
+  title <- paste0("Weighted interval score (WIS) and prediction interval coverage across parameter settings, ",
+                  .seasons_label(raw$epiyear, CFG))
   # What the figure shows comes first, then the dates it covers and their exceptions.
   caption <- sprintf(paste0(
     "Each panel is one prop_delay value, with the scale factor increasing from left to right. ",

@@ -69,9 +69,10 @@ CFG <- list(
   ## (f3$thresholds, descriptive_figures.R).
   max_delay    = 22L,
   ## scale_factor sets how much past data each nowcast uses (a multiple of max_delay), and
-  ## prop_delay the share of it, the most recent dates, used to estimate the reporting delay.
-  ## Each remaining date adds one retrospective nowcast, and the retrospective nowcasts set
-  ## how wide the prediction intervals are. Choose both with parameter_sweep.R.
+  ## prop_delay the proportion of that past data, the most recent dates, used to estimate
+  ## the reporting delay. Each remaining date adds one retrospective nowcast, and the
+  ## retrospective nowcasts set how wide the prediction intervals are. Choose both with
+  ## parameter_sweep.R.
   scale_factor = 5L,
   prop_delay   = 0.7,
   draws        = 1000L,   # simulated values per nowcast
@@ -233,6 +234,8 @@ read_cyc_counts <- function(path) {
 # Horizons in days (0, 7, 14, ...) that get a nowcast. There is one for each weekly bin
 # that may still be incomplete, ceiling(max_delay / 7) in all.
 .DOW7 <- c("Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat")
+# Full English weekday name for captions, from 0 = Sunday. format("%A") follows the locale.
+.weekday_name <- function(w) c("Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday")[as.integer(w) + 1L]
 .cyc_horizons <- function(cfg) 7L * (seq_len(ceiling(cfg$max_delay / 7)) - 1L)
 
 # Horizon names shared by tables, captions, and figure axes.
@@ -455,6 +458,15 @@ read_cyc_counts <- function(path) {
   if (!is.null(sm) && sm[1] > sm[2]) sprintf("%d–%02d", s, (s + 1L) %% 100L) else as.character(s)
 }
 
+# Names a set of seasons for a figure title, e.g. "2023–2025 seasons" or "2024 and 2025 seasons".
+.seasons_label <- function(s, cfg) {
+  ys <- sort(unique(as.integer(s))); yl <- .season_label(ys, cfg)
+  paste0(if (length(ys) > 2L && all(diff(ys) == 1L))
+           paste0(yl[1], if (identical(yl, as.character(ys))) "–" else " to ", yl[length(yl)])
+         else .and_list(yl),
+         if (length(ys) > 1L) " seasons" else " season")
+}
+
 # The week of the year (MMWR). In a season that crosses the new year, weeks after
 # January 1 continue past 53 and sort in order.
 .season_week <- function(week_ending, cfg) {
@@ -522,7 +534,7 @@ read_cyc_counts <- function(path) {
                  legend.text  = ggplot2::element_text(colour = "black", size = ggplot2::rel(1)))
 
 # Size for text drawn inside a figure (geom_text, annotate), in ggplot's millimeters,
-# as a share of CFG$fig_font_size. The default matches the legend and panel labels.
+# as a proportion of CFG$fig_font_size. The default matches the legend and panel labels.
 .label_size <- function(rel = 1) rel * CFG$fig_font_size / ggplot2::.pt
 
 # Splits a panel title longer than `width` characters onto two lines: before its last
@@ -796,9 +808,8 @@ plot_cyc_seasonal <- function(dt, cfg, bins, asof) {
   BLUE   <- .BLUE
   cur_lab    <- .season_label(cur_year, cfg)
   rep_lab    <- sprintf("%s reported", cur_lab)
-  # The point estimate is the median of the draws, at the center of its prediction
-  # intervals.
-  nc_lab     <- sprintf("%s nowcast (point estimate, %s)", cur_lab, .pi_label(.pi_levels(cfg)))
+  # The nowcast is the median of the draws, at the center of its prediction intervals.
+  nc_lab     <- sprintf("%s nowcast (median, %s)", cur_lab, .pi_label(.pi_levels(cfg)))
   hollow_lab <- sprintf("%s reported so far, incomplete", cur_lab)
   np <- length(prior_years)
   prior_cols <- .year_colors(rev(prior_years), cfg$current_year - 1L)   # newest first
@@ -901,14 +912,14 @@ plot_cyc_seasonal <- function(dt, cfg, bins, asof) {
 .seasonal_caption <- function(dt, cfg, bins, asof, cur_lab) {
   pp <- .pi_pct(.pi_levels(cfg))
   rl <- cfg$reference_label
-  caption <- sprintf(paste0("Lines show 7-day totals by %s for %s (thick solid line) and ",
+  caption <- sprintf(paste0("Lines show 7-day totals for %s (thick solid line) and ",
                             "earlier seasons (see legend). Earlier seasons' 7-day periods are aligned ",
                             "by MMWR week. For the recent, ",
                             "still-incomplete weeks, the dashed line is the nowcast (median) with its ",
-                            "%d%% and %d%% prediction intervals (PIs, darker and lighter bands), and ",
+                            "%d%% and %d%% prediction intervals (darker and lighter bands), and ",
                             "hollow points are the cases reported so far (within %d days of the %s). ",
                             "The vertical dashed line marks the as-of date."),
-                     rl, cur_lab, pp[1], pp[2], as.integer(cfg$max_delay), rl)
+                     cur_lab, pp[1], pp[2], as.integer(cfg$max_delay), rl)
   cur <-as.data.table(bins)[type == "nowcast" & week_ending == asof]
   if (nrow(cur)) {
     caption <- paste(caption, sprintf(
@@ -920,7 +931,7 @@ plot_cyc_seasonal <- function(dt, cfg, bins, asof) {
                        "and nowcast are withheld and the week is shaded gray."),
                 as.integer(cfg$min_obs_nowcast))
       else sprintf(paste0("Once all reports are in, we nowcast that about %d cases will eventually ",
-                          "be reported. The %d%% PI is %d–%d cases (darker band), and the %d%% PI is ",
+                          "be reported. The %d%% prediction interval is %d–%d cases (darker band), and the %d%% prediction interval is ",
                           "%d–%d cases (lighter band)."),
                    round(cur$nowcast), pp[1], round(cur$lo_in), round(cur$hi_in),
                    pp[2], round(cur$lo_out), round(cur$hi_out)))
@@ -932,10 +943,10 @@ plot_cyc_seasonal <- function(dt, cfg, bins, asof) {
       ev <- .cyc_eventual(as.data.table(dt), cfg, days)[week_ending == asof, eventual]
       if (length(ev) == 1L && !is.na(ev)) {
         inside <- if (isFALSE(cur$nowcast_ok) || is.na(cur$lo_out)) "" else
-          if (ev >= cur$lo_in && ev <= cur$hi_in) sprintf(", within the %d%% PI", pp[1]) else
+          if (ev >= cur$lo_in && ev <= cur$hi_in) sprintf(", within the %d%% prediction interval", pp[1]) else
           if (ev >= cur$lo_out && ev <= cur$hi_out)
-            sprintf(", within the %d%% PI but outside the %d%% PI", pp[2], pp[1]) else
-          sprintf(", outside the %d%% PI", pp[2])
+            sprintf(", within the %d%% prediction interval but outside the %d%% prediction interval", pp[2], pp[1]) else
+          sprintf(", outside the %d%% prediction interval", pp[2])
         caption <- paste(caption, sprintf(paste0(
           "Looking back, the week's eventual total (cases reported within %d days of the %s, ",
           "known by %s) was %d%s."), days, rl, .us_date(known), as.integer(ev), inside))
@@ -1102,33 +1113,35 @@ plot_cyc_seasonal <- function(dt, cfg, bins, asof) {
 .FB_BLUE <- .BLUE; .FB_EVECOL <- "black"; .FB_REPCOL <- "grey50"
 .FB_EVE  <- "eventual total"
 .FB_REP  <- "reported so far"
-.fb_nc_lab <- function(cfg) sprintf("nowcast (point estimate, %s)", .pi_label(.pi_levels(cfg)))
+.fb_nc_lab <- function(cfg) sprintf("nowcast (median, %s)", .pi_label(.pi_levels(cfg)))
+# "final eventual total" when `days` is eventual_days_final, otherwise "eventual total".
+.fb_eve_lab <- function(cfg, days)
+  if (as.integer(days) == as.integer(cfg$eventual_days_final) && as.integer(days) != as.integer(cfg$max_delay)) "final eventual total" else .FB_EVE
 
-# Caption sentence naming each line and band of a flipbook panel. `days` defines the
-# eventual total.
-.fb_key_sentence <- function(cfg, days) {
+# Caption sentences for what a flipbook's legend can't show. `days` defines the
+# eventual total, and `eve_lab` names it.
+.fb_key_sentence <- function(cfg, days, eve_lab = .FB_EVE) {
   pp <- .pi_pct(.pi_levels(cfg))
-  sprintf(paste0("In each panel, the dashed line and shaded bands are the nowcast (median) with its ",
-                 "%d%% (darker) and %d%% (lighter) prediction intervals, the dotted line is the cases ",
-                 "reported by that date, the solid line is the eventual total (cases reported within ",
-                 "%d days of the %s), and the vertical dashed line marks the panel's as-of date."),
-          pp[1], pp[2], as.integer(days), cfg$reference_label)
+  sprintf(paste0("The shaded bands are the %d%% (darker) and %d%% (lighter) prediction intervals. ",
+                 "The %s counts cases reported within %d days of the %s. ",
+                 "The vertical dashed line marks each panel's as-of date."),
+          pp[1], pp[2], eve_lab, as.integer(days), cfg$reference_label)
 }
 
 # Flipbook legend for the eventual (black, solid), reported (gray, dotted), and nowcast
 # (blue, dashed) series. The line types tell the series apart without color.
-.fb_color_scale <- function(nc_lab)
+.fb_color_scale <- function(nc_lab, eve_lab = .FB_EVE)
   ggplot2::scale_colour_manual(
-    values = c(setNames(.FB_EVECOL, .FB_EVE), setNames(.FB_REPCOL, .FB_REP), setNames(.FB_BLUE, nc_lab)),
-    breaks = c(.FB_EVE, .FB_REP, nc_lab), name = NULL,
+    values = c(setNames(.FB_EVECOL, eve_lab), setNames(.FB_REPCOL, .FB_REP), setNames(.FB_BLUE, nc_lab)),
+    breaks = c(eve_lab, .FB_REP, nc_lab), name = NULL,
     guide = ggplot2::guide_legend(override.aes = list(linetype = c("solid", "dotted", "22"))))
 
 # One flipbook frame. `b` holds the bins as of `asof`, already clipped to the window.
-.cyc_flipbook_frame_plot <- function(asof, b, eventual, xlim, ylim, nc_lab, cfg) {
+.cyc_flipbook_frame_plot <- function(asof, b, eventual, xlim, ylim, nc_lab, cfg, eve_lab = .FB_EVE) {
   asof <- as.Date(asof); b <- as.data.table(b); nc <- b[type == "nowcast"]
   wt <- seq(xlim[2], xlim[1], by = -7L)                    # every week-ending in the window
   p <- ggplot() +
-    geom_line(data = eventual, aes(week_ending, eventual, colour = .FB_EVE), linewidth = 0.9) +
+    geom_line(data = eventual, aes(week_ending, eventual, colour = eve_lab), linewidth = 0.9) +
     geom_point(data = eventual, aes(week_ending, eventual), colour = .FB_EVECOL, size = 1, show.legend = FALSE)
   if (nrow(nc)) p <- p +
     geom_ribbon(data = nc, aes(week_ending, ymin = lo_out, ymax = hi_out), fill = .FB_BLUE, alpha = 0.15) +
@@ -1142,7 +1155,7 @@ plot_cyc_seasonal <- function(dt, cfg, bins, asof) {
     # Each frame names its as-of date, since an animation frame has no caption beside it.
     annotate("text", x = asof, y = Inf, label = sprintf("as of %s", format(asof, "%m/%d/%y")),
              hjust = 1.05, vjust = 1.5, size = 4) +
-    .fb_color_scale(nc_lab) +
+    .fb_color_scale(nc_lab, eve_lab) +
     scale_x_date(breaks = wt, labels = function(x) format(x, "%m/%d"), limits = xlim) +
     scale_y_continuous(limits = ylim, n.breaks = 10, expand = expansion(mult = c(0, 0.05))) +
     labs(x = paste0(.ref_cap(cfg), ", week ending"), y = "Cases") +
@@ -1156,7 +1169,7 @@ plot_cyc_seasonal <- function(dt, cfg, bins, asof) {
 }
 
 # Static small-multiples grid, one panel per as-of date. `frames` holds each date's bins.
-.cyc_flipbook_grid_plot <- function(asof_dates, frames, eventual, xlim, ylim, nc_lab) {
+.cyc_flipbook_grid_plot <- function(asof_dates, frames, eventual, xlim, ylim, nc_lab, eve_lab = .FB_EVE) {
   allf <- rbindlist(Map(function(a, b) copy(b)[, asof := a], asof_dates, frames))
   tr   <- rbindlist(lapply(asof_dates, function(a) copy(eventual)[, asof := a]))
   lv <- format(sort(unique(allf$asof)), "%m/%d/%y")
@@ -1166,7 +1179,7 @@ plot_cyc_seasonal <- function(dt, cfg, bins, asof) {
   wt  <- seq(xlim[2], xlim[1], by = -7L)                   # weekly grid
   maj <- rev(wt[seq(1L, length(wt), by = 3L)])             # label every 3rd week
   ggplot() +
-    geom_line(data = tr, aes(week_ending, eventual, colour = .FB_EVE), linewidth = 0.8) +
+    geom_line(data = tr, aes(week_ending, eventual, colour = eve_lab), linewidth = 0.8) +
     geom_ribbon(data = nc, aes(week_ending, ymin = lo_out, ymax = hi_out), fill = .FB_BLUE, alpha = 0.15) +
     geom_ribbon(data = nc, aes(week_ending, ymin = lo_in,  ymax = hi_in),  fill = .FB_BLUE, alpha = 0.30) +
     geom_line(data = allf, aes(week_ending, observed, colour = .FB_REP), linewidth = 0.8,
@@ -1175,7 +1188,7 @@ plot_cyc_seasonal <- function(dt, cfg, bins, asof) {
     geom_vline(data = unique(allf[, .(asof, asof_lab)]), aes(xintercept = asof),
                linetype = "dashed", colour = "grey60", linewidth = 0.3) +
     facet_wrap(~ asof_lab) +
-    .fb_color_scale(nc_lab) +
+    .fb_color_scale(nc_lab, eve_lab) +
     scale_x_date(breaks = maj, minor_breaks = wt, labels = function(x) format(x, "%m/%d"),
                  limits = xlim, guide = .minor_ticks_guide()) +
     scale_y_continuous(limits = ylim, n.breaks = 8, expand = expansion(mult = c(0, 0.05))) +
