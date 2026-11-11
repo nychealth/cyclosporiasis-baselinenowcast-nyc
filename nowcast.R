@@ -324,6 +324,12 @@ read_cyc_counts <- function(path) {
   rt[seq.int(nrow(rt) - n_rows + 1L, nrow(rt)), ]
 }
 
+# The triangle the model sees as of `asof`: the reports received by then, for the most
+# recent .hist_rows(cfg) reference dates. error_parts() splits each error on this same
+# triangle.
+.model_triangle <- function(rt_full, asof, cfg)
+  .trim_to_recent(.cyc_snapshot(rt_full, asof), .hist_rows(cfg))
+
 # Evaluates `expr` with the RNG set to `seed`, then restores the caller's RNG state.
 # A NULL seed leaves the RNG alone.
 .with_seed <- function(seed, expr) {
@@ -343,8 +349,7 @@ read_cyc_counts <- function(path) {
 .cyc_asof_draws <- function(dt, cfg, asof, draws_fn = .bnc_daily_draws,
                             rt_full = NULL) {
   if (is.null(rt_full)) rt_full <- .cyc_full_triangle(dt, cfg, asof)
-  snap <- .cyc_snapshot(rt_full, asof)
-  snap <- .trim_to_recent(snap, .hist_rows(cfg))
+  snap <- .model_triangle(rt_full, asof, cfg)
   if (is.null(snap) || !nrow(snap)) return(NULL)
 
   # The seed is cfg$seed plus the date, which gives a rerun of a date the same draws. If
@@ -615,7 +620,7 @@ cyc_asof <- function(cfg, today = Sys.Date()) {
 # NULL on failure, and this repeats the call with a few draws to get the error message.
 .why_no_nowcast <- function(dt, cfg, asof, draws_fn = .bnc_daily_draws, rt_full = NULL) {
   if (is.null(rt_full)) rt_full <- .cyc_full_triangle(dt, cfg, asof)
-  snap <- .trim_to_recent(.cyc_snapshot(rt_full, asof), .hist_rows(cfg))
+  snap <- .model_triangle(rt_full, asof, cfg)
   if (is.null(snap) || !nrow(snap)) return("the as-of date is before the start of the record")
   msg <- .with_seed(1L, tryCatch({
     suppressMessages(draws_fn(snap, draws = 10L, scale_factor = cfg$scale_factor,
@@ -998,8 +1003,10 @@ plot_cyc_seasonal <- function(dt, cfg, bins, asof) {
          character(1), USE.NAMES = FALSE)
 }
 
+# Text with its first letter capitalized, for the start of a sentence.
+.cap1 <- function(x) paste0(toupper(substr(x, 1, 1)), substring(x, 2))
 # cfg$reference_label with a capital first letter, for the start of a sentence or label.
-.ref_cap <- function(cfg) paste0(toupper(substr(cfg$reference_label, 1, 1)), substring(cfg$reference_label, 2))
+.ref_cap <- function(cfg) .cap1(cfg$reference_label)
 # cfg$reference_label after "a" or "an", by its first letter.
 .a_ref <- function(cfg) paste(if (grepl("^[aeiouAEIOU]", cfg$reference_label)) "an" else "a", cfg$reference_label)
 
@@ -1119,14 +1126,19 @@ plot_cyc_seasonal <- function(dt, cfg, bins, asof) {
   if (as.integer(days) == as.integer(cfg$eventual_days_final) && as.integer(days) != as.integer(cfg$max_delay)) "final eventual total" else .FB_EVE
 
 # Caption sentences for what a flipbook's legend can't show. `days` defines the
-# eventual total, and `eve_lab` names it.
-.fb_key_sentence <- function(cfg, days, eve_lab = .FB_EVE) {
+# eventual total, and `eve_lab` names it. `unit` is "panel" for the static grid and
+# "frame" for the animation.
+.fb_key_sentence <- function(cfg, days, eve_lab = .FB_EVE, unit = "panel") {
   pp <- .pi_pct(.pi_levels(cfg))
-  sprintf(paste0("The shaded bands are the %d%% (darker) and %d%% (lighter) prediction intervals. ",
-                 "The %s counts cases reported within %d days of the %s. ",
-                 "The vertical dashed line marks each panel's as-of date."),
-          pp[1], pp[2], eve_lab, as.integer(days), cfg$reference_label)
+  sprintf(paste0("The vertical dashed line marks each %s's as-of date. ",
+                 "The shaded bands are the %d%% (darker) and %d%% (lighter) prediction intervals. ",
+                 "The %s includes cases reported within %d days of the %s."),
+          unit, pp[1], pp[2], eve_lab, as.integer(days), cfg$reference_label)
 }
+
+# A count as a word, for caption text.
+.num_word <- function(n) if (n <= 10) c("one", "two", "three", "four", "five", "six", "seven",
+                                        "eight", "nine", "ten")[n] else as.character(n)
 
 # Flipbook legend for the eventual (black, solid), reported (gray, dotted), and nowcast
 # (blue, dashed) series. The line types tell the series apart without color.
@@ -1261,18 +1273,18 @@ make_cyc_flipbook <- function(dt, cfg, n_frames = 6L, n_weeks_show = 18L,
   .write_flipbook(plots, grid, gif_file, grid_file, fps, cfg, cfg$fig_max_px)
   title <- sprintf(paste0("Nowcasts of weekly %s cases among %s residents for recent periods with at ",
                           "least %d days elapsed"), cfg$disease, cfg$jurisdiction, days)
-  n_word <- if (n_frames <= 10) c("one", "two", "three", "four", "five", "six", "seven",
-                                  "eight", "nine", "ten")[n_frames] else as.character(n_frames)
-  caption <- paste(sprintf(paste0("Each panel shows the nowcast as of the last day of one of %s ",
-                                  "consecutive 7-day periods (the panel label). The most recent ends %s, ",
-                                  "%d days before the %s as-of date. Every period's eventual total was ",
-                                  "known by the as-of date."),
-                           n_word, .us_date(max(asof_dates)), days, .us_date(asof_now)),
-                   .fb_key_sentence(cfg, days))
+  # The static grid and the animation show the same frames, and their captions differ
+  # only in the first words and in "panel" or "frame".
+  what <- sprintf(paste0(" of nowcasts for %s consecutive 7-day periods compared with their eventual ",
+                         "totals. The last period ends %s, the most recent period whose eventual total ",
+                         "was known by %s."),
+                  .num_word(n_frames), .us_date(max(asof_dates)), .us_date(asof_now))
+  caption       <- paste(paste0("Flipbook", what), .fb_key_sentence(cfg, days, unit = "panel"))
+  video_caption <- paste(paste0("Animated flipbook", what), .fb_key_sentence(cfg, days, unit = "frame"))
   # `plot` is the static grid of all frames. `plots` holds the frames, for paging or the
   # animations.
-  invisible(list(plot = grid, title = title, caption = caption, plots = plots, asof_dates = asof_dates,
-                 eventual = eventual, xlim = xlim, ylim = ylim))
+  invisible(list(plot = grid, title = title, caption = caption, video_caption = video_caption,
+                 plots = plots, asof_dates = asof_dates, eventual = eventual, xlim = xlim, ylim = ylim))
 }
 
 # ===========================================================================
@@ -1371,6 +1383,7 @@ if (!is.null(attr(bins, "no_nowcast"))) {
 fb <- make_cyc_flipbook(dt_cyc, CFG)
 fb$plot                                # every frame in one grid
 print_caption(fb)
+# cat(strwrap(fb$video_caption, 90), sep = "\n")   # the caption for the animation
 # for (p in fb$plots) print(p)         # page through the frames
 ## The line below saves the files with default names and dates. A past-date run writes
 ## flipbook_retro_<asof>.gif, and the GIF needs the gifski package.

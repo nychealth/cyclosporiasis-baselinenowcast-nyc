@@ -15,7 +15,7 @@ suppressWarnings(suppressMessages(library(scoringutils)))
 # date after every scoring edit.
 .SWEEP_FNS <- c("sweep_scale", ".sweep_asofs",
                 ".cyc_asof_draws", ".with_seed", ".cyc_extract_horizons", ".cyc_full_triangle",
-                ".cyc_snapshot", ".cyc_reported", ".trim_to_recent", ".hist_rows", ".cyc_eventual",
+                ".cyc_snapshot", ".cyc_reported", ".trim_to_recent", ".hist_rows", ".model_triangle", ".cyc_eventual",
                 ".in_season_date", ".in_months", ".season_of", ".season_of_date", ".season_boundary",
                 ".record_start", ".record_end", ".reports_end")
 

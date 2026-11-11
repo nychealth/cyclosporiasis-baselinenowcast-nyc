@@ -226,9 +226,9 @@ validate_cyc <- function(fit_history, cfg, years,
   we[, weekday := factor(.DOW7[(asof_wday + 1L) %% 7L + 1L], levels = .DOW7)]
   run_stats <- function(x, by) x[, .(
       n                = .N,
-      completeness_pct = round(100 * mean(observed / pmax(eventual, 1)), 1),
-      wis              = round(mean(wis), 2),
-      mae              = round(mean(abs(nowcast - eventual)), 2)), by = by]
+      completeness_pct = 100 * mean(observed / pmax(eventual, 1)),
+      wis              = mean(wis),
+      mae              = mean(abs(nowcast - eventual))), by = by]
   by_weekday_error <- run_stats(we, "weekday")[order(weekday)]
   by_weekday_error[, scope := wscope]
   # Weekend (Saturday and Sunday) and weekday runs pooled, from the unrounded runs.
@@ -246,19 +246,19 @@ validate_cyc <- function(fit_history, cfg, years,
   .mo <- .cyc_min_count(cfg)
   scored[, .withheld := .cyc_withheld(observed, horizon, cfg)]   # as in the display
   by_horizon <- scored[, .(n = .N,
-                           ci = round(100 * mean(cover_in),  1),
-                           co = round(100 * mean(cover_out), 1),
-                           completeness_pct = round(100 * mean(observed / pmax(eventual, 1)), 1),
-                           to_come_actual = round(mean(eventual - observed), 2),
-                           to_come_nowcast   = round(mean(pmax(nowcast - observed, 0)), 2),
+                           ci = 100 * mean(cover_in),
+                           co = 100 * mean(cover_out),
+                           completeness_pct = 100 * mean(observed / pmax(eventual, 1)),
+                           to_come_actual = mean(eventual - observed),
+                           to_come_nowcast   = mean(pmax(nowcast - observed, 0)),
                            n_withheld = sum(.withheld)),
                        by = horizon][order(horizon)]
 
   # The same coverage for each season. Pooling can hide a season that differs from the
   # rest.
   by_year_horizon <- scored[, .(n = .N,
-                                ci = round(100 * mean(cover_in),  1),
-                                co = round(100 * mean(cover_out), 1)),
+                                ci = 100 * mean(cover_in),
+                                co = 100 * mean(cover_out)),
                             by = .(epiyear, horizon)][order(epiyear, horizon)]
 
   # Same week, by cases reported by the as-of date, in bands of 5 with the minimum count
@@ -277,20 +277,21 @@ validate_cyc <- function(fit_history, cfg, years,
     by_reported_band <- h0[, .(
         n              = .N,
         withheld       = edges[as.integer(band[1])] < .mo,
-        mae_nowcast    = round(mean(abs(nowcast - eventual)), 2),
-        mae_reported   = round(mean(abs(observed - eventual)), 2),
-        me_nowcast     = round(mean(nowcast - eventual), 2)),
+        mae_nowcast    = mean(abs(nowcast - eventual)),
+        mae_reported   = mean(abs(observed - eventual)),
+        me_nowcast     = mean(nowcast - eventual)),
       by = band][order(band)]
   }
+  # The tables are left unrounded, and each figure, table, or print rounds once (.rounded()).
   # Coverage columns are named for the configured levels (e.g. cover80_pct).
   for (t in list(by_horizon, by_year_horizon))
     if (nrow(t)) setnames(t, c("ci", "co"), c(nm_in, nm_out))
 
   wis <- scored[, .(n = .N,
-                    wis             = round(mean(wis), 2),
-                    dispersion      = round(mean(dispersion), 2),
-                    overprediction  = round(mean(overprediction), 2),
-                    underprediction = round(mean(underprediction), 2)),
+                    wis             = mean(wis),
+                    dispersion      = mean(dispersion),
+                    overprediction  = mean(overprediction),
+                    underprediction = mean(underprediction)),
                 by = horizon][order(horizon)]
   # The reference dates and as-of dates scored, for figure captions.
   eval_period <- data.table(
@@ -339,6 +340,14 @@ validate_cyc <- function(fit_history, cfg, years,
 # Lower edges of the reported-count bands, every 5 cases, with the minimum count `mo`
 # always an edge. Used by validate_cyc() and summary_numbers().
 .band_edges <- function(mo) sort(unique(c(seq(0L, 20L, by = 5L), if (mo > 0L) mo)))
+
+# Rounds the decimal columns of a table for printing. The tables from validate_cyc()
+# are unrounded, so each display rounds only once.
+.rounded <- function(x, digits = 2) {
+  x <- data.table::copy(data.table::as.data.table(x))
+  for (j in names(x)) if (is.double(x[[j]])) data.table::set(x, j = j, value = round(x[[j]], digits))
+  x
+}
 
 # ---- Run-day table ----------------------------------------------------------
 # validate_cyc()$by_weekday_error, one row per run day, followed by the weekend
@@ -400,6 +409,7 @@ plot_validation <- function(val) {   # levels come from val (what was validated)
     yl <- yl[!is.na(coverage)]
   }
   ymin <- min(c(long$coverage, yl$coverage))
+  ymax <- min(110, ceiling((max(c(long$coverage, yl$coverage, pc)) + 10) / 5) * 5)
   # The pooled line is thick, solid, and black, and each season takes its fixed color and
   # line type, newest first in the legend.
   POOL <- "All seasons"
@@ -433,9 +443,10 @@ plot_validation <- function(val) {   # levels come from val (what was validated)
     # half-width panel, and the WIS panel below in the combined figure carries them.
     scale_x_continuous(breaks = sort(unique(long$horizon)),
                        expand = ggplot2::expansion(mult = c(0.1, 0.1))) +
-    # Headroom above 100 for the percentage labels.
-    scale_y_continuous(breaks = sort(unique(c(pc, seq(50, 100, 10)))),
-                       limits = c(min(pc[1] - 5, floor(ymin / 5) * 5), 110)) +
+    # Ticks every 10% wherever the data fall, and headroom above the highest point or
+    # target for its percentage label.
+    scale_y_continuous(breaks = sort(unique(c(pc, seq(0, 100, 10)))),
+                       limits = c(min(pc[1] - 5, floor(ymin / 5) * 5), ymax)) +
     labs(x = "Horizon (days before the as-of date)",
          y = "Coverage (%)") +
     .theme_cyc() +
@@ -589,7 +600,7 @@ plot_weekday_diagnostics <- function(val) {
 .HISTORY_FNS <- c(".cyc_extract_horizons", ".cyc_asof_draws", ".with_seed", ".bnc_daily_draws",
                   ".cyc_horizon_history", ".cyc_eventual", ".cyc_horizons",
                   ".cyc_full_triangle", ".cyc_snapshot", ".cyc_reported",
-                  ".trim_to_recent", ".hist_rows", ".first_full_asof", ".record_start",
+                  ".trim_to_recent", ".hist_rows", ".model_triangle", ".first_full_asof", ".record_start",
                   ".record_end", ".reports_end",
                   ".in_season_date", ".add_season", ".retro_counts")
 
@@ -713,7 +724,7 @@ get_cyc_fit <- function(dt, cfg, rebuild = FALSE, cache_file = "past_nowcasts.rd
 }
 
 # `val` is validate_cyc() over every season to show, with standard = "final", which puts
-# cases, delays, and scores on one standard. Each point in panels A to H is one 7-day
+# cases, delays, and scores on one standard. Each point in panels A to F is one 7-day
 # period ending on `weekday`, and each scored point is one nowcast, at the end of the
 # period it covers. Every nowcast shown was made as of that weekday, since horizons are
 # whole weeks.
@@ -726,20 +737,18 @@ plot_season_review <- function(dt, val, cfg, focus_year = cfg$current_year,
   wr  <- .period_reporting(as.data.table(dt), cfg, days, weekday)
   sc  <- as.data.table(val$scores)[horizon %in% horizons & as.integer(format(week_ending, "%w")) == weekday]
   ws  <- sc[, .(year = .season_of_date(week_ending, cfg), week = .season_week(week_ending, cfg),
-                week_ending, horizon, wis_log, me = nowcast - eventual)]
+                week_ending, horizon, wis_log)]
   hz <- function(h) sub("^S", "s", .horizon_label(h))
   m_lab <- c(cases = sprintf("Weekly cases (within %d days)", days),
              mean_delay = "Mean reporting delay (days)",
              pct_7 = "% reported within 7 days",
              pct_late = sprintf("%% reported on days %d–%d", cfg$max_delay + 1L, days),
-             setNames(paste0("Log WIS, ", hz(horizons)), paste0("wis_", horizons)),
-             setNames(paste0("Error (cases), ", hz(horizons)), paste0("me_", horizons)))
+             setNames(paste0("Log WIS, ", hz(horizons)), paste0("wis_", horizons)))
   # Panel letters in reading order, left to right and then top to bottom.
   m_lab <- setNames(paste0(LETTERS[seq_along(m_lab)], ". ", m_lab), names(m_lab))
   long <- rbind(
     melt(wr, id.vars = c("year", "week", "week_ending"), variable.name = "measure", value.name = "value"),
-    ws[, .(year, week, week_ending, measure = paste0("wis_", horizon), value = wis_log)],
-    ws[, .(year, week, week_ending, measure = paste0("me_", horizon), value = me)])
+    ws[, .(year, week, week_ending, measure = paste0("wis_", horizon), value = wis_log)])
   long <- long[year %in% unique(c(cfg$past_years, focus_year)) & !is.na(value)]
   long[, measure := factor(m_lab[as.character(measure)], levels = m_lab)]
   # As in the seasonal figure, the focus season is on real dates, with earlier seasons placed
@@ -761,16 +770,12 @@ plot_season_review <- function(dt, val, cfg, focus_year = cfg$current_year,
   lty   <- c(.year_linetypes(prev, cfg$current_year - 1L), setNames("solid", as.character(focus_year)))
   lw    <- ifelse(names(pal) == as.character(focus_year), 1.1, 0.6)
   # The % reported within 7 days panel runs from 0 to 100, and both WIS panels share a
-  # range from 0, which lets the horizons compare directly. The error panels always
-  # include 0, drawn as a reference line.
-  b_lab <- m_lab[paste0("me_", horizons)]
+  # range from 0, which lets the horizons compare directly.
   w_lab <- m_lab[paste0("wis_", horizons)]
   span <- rbind(
     data.table(measure = m_lab[["pct_7"]], value = c(0, 100)),
-    data.table(measure = rep(w_lab, each = 2), value = c(0, max(0.5, long[measure %in% w_lab, value]))),
-    data.table(measure = b_lab, value = 0))
+    data.table(measure = rep(w_lab, each = 2), value = c(0, max(0.5, long[measure %in% w_lab, value]))))
   span[, `:=`(measure = factor(measure, levels = m_lab), x = min(long$x))]
-  zero <- data.table(measure = factor(b_lab, levels = m_lab), y = 0)
   # Whole-number ticks except on the small-valued WIS panels.
   brk <- function(lim) { b <- pretty(lim); if (diff(lim) < 3) return(b)
                          b <- b[b == round(b)]; if (length(b) >= 2) b else seq(ceiling(lim[1]), floor(lim[2])) }
@@ -780,7 +785,7 @@ plot_season_review <- function(dt, val, cfg, focus_year = cfg$current_year,
   prev_lab <- if (identical(.season_label(pr[1], cfg), as.character(pr[1]))) paste(pr, collapse = "–")
               else paste(.season_label(pr, cfg), collapse = " to ")
   sm <- cfg$season_months
-  title <- sprintf("Weekly cases, reporting delay, and nowcast accuracy and error, %s compared with %s",
+  title <- sprintf("Weekly cases, reporting delay, and nowcast accuracy, %s compared with %s",
                    if (is.null(sm)) foc_lab else paste(foc_lab, "season"),
                    if (is.null(sm)) prev_lab else paste("the", prev_lab, "seasons"))
   # "same-week, 0-day" and "1-week-prior, 7-day", which sit inside the caption's parentheses.
@@ -793,7 +798,7 @@ plot_season_review <- function(dt, val, cfg, focus_year = cfg$current_year,
                   "seasons (see legend). Earlier seasons' 7-day periods are aligned by MMWR week."),
             .weekday_name(weekday), foc_lab),
     sprintf(paste("Panel A shows the final eventual total (cases reported within %d days of the %s).",
-                  "Panels E to H score the nowcasts",
+                  "Panels E and F score the nowcasts",
                   "from weekly %s runs, which use reports through %s. Each period is scored from the run %s",
                   "(%s horizon, left) and the run %d days later (%s horizon, right)."),
             days, cfg$reference_label, .weekday_name((weekday + 1L) %% 7L), .weekday_name(weekday),
@@ -801,8 +806,6 @@ plot_season_review <- function(dt, val, cfg, focus_year = cfg$current_year,
             ha[1], horizons[2] - horizons[1], ha[2]),
     "Log WIS is the weighted interval score after taking log(x + 1) of both the final eventual total and",
     "the nowcast's quantiles, which measures relative error (Bosse et al. 2023). Lower is better.",
-    "In panels G and H, each nowcast's error is the nowcast (the median of its simulated values)",
-    "minus the final eventual total, and below 0 means the nowcast was too low.",
     if (length(miss)) sprintf("No nowcast could be made as of %s.", .and_list(.date_runs(miss))))
 
   xr  <- range(long$x)
@@ -810,7 +813,6 @@ plot_season_review <- function(dt, val, cfg, focus_year = cfg$current_year,
   maj <- tk(28L)   # labeled every 4 weeks with weekly minor ticks, as in the seasonal figure
   p <- ggplot(foc, aes(x, value, colour = year, linetype = year)) +
     geom_blank(data = span, inherit.aes = FALSE, aes(x, value)) +
-    geom_hline(data = zero, aes(yintercept = y), colour = "grey45", linewidth = 0.4) +
     geom_line(data = oth, aes(group = year), linewidth = 0.6) +
     geom_line(linewidth = 1.1) +
     geom_point(size = 1.5) +
@@ -901,16 +903,18 @@ make_postseason_flipbook <- function(dt, cfg, year = cfg$current_year, n_grid = 
   .write_flipbook(plots, grid, gif_file, grid_file, fps, cfg, Inf, what = "post-season flipbook")
   title <- sprintf("Weekly nowcasts across the %s season compared with the final eventual totals",
                    .season_label(year, cfg))
-  caption <- paste(sprintf(paste0("Each panel shows the nowcast as of one date (the panel label). The ",
-                                  "final eventual total was known only after the season. The panels are ",
-                                  "%d of the %d weekly nowcasts, spaced about evenly from %s to %s. The ",
-                                  "first nowcast is as of the first %s of the season with at least %d cases ",
-                                  "reported for its 7-day period."),
-                           length(pick), length(ends), .us_date(min(ends)), .us_date(max(ends)),
-                           .weekday_name(format(min(ends), "%w")), .cyc_min_count(cfg)),
-                   .fb_key_sentence(cfg, days, eve_lab))
-  invisible(list(plot = grid, title = title, caption = caption, plots = plots, asof_dates = ends,
-                 eventual = eventual, xlim = xlim, ylim = ylim))
+  # The animation shows every weekly nowcast, and the static grid shows `pick` of them.
+  runs <- sprintf("weekly nowcasts as of each %s from %s to %s", .weekday_name(weekday),
+                  .us_date(min(ends)), .us_date(max(ends)))
+  vs   <- sprintf(", compared with the %ss.", eve_lab)
+  first <- if (length(pick) < length(ends))
+    sprintf("%s of the %d %s, spaced about evenly", .cap1(.num_word(length(pick))), length(ends), runs)
+  else paste("The", runs)
+  caption       <- paste(paste0(first, vs), .fb_key_sentence(cfg, days, eve_lab, unit = "panel"))
+  video_caption <- paste(paste0("Animated flipbook of ", runs, vs),
+                         .fb_key_sentence(cfg, days, eve_lab, unit = "frame"))
+  invisible(list(plot = grid, title = title, caption = caption, video_caption = video_caption,
+                 plots = plots, asof_dates = ends, eventual = eventual, xlim = xlim, ylim = ylim))
 }
 
 # Splits each scored nowcast's error into parts, for 7-day periods ending on `weekday` in
@@ -943,7 +947,7 @@ error_parts <- function(dt, val, cfg, year = cfg$current_year, horizons = c(0L, 
   tot <- x[period %in% sc$period, .(eventual = sum(count[delay <= md]), final = sum(count)), by = period]
   rt <- .cyc_full_triangle(dt, cfg)
   fit_one <- function(a) {
-    snap <- .trim_to_recent(.cyc_snapshot(rt, a), .hist_rows(cfg))
+    snap <- .model_triangle(rt, a, cfg)
     if (is.null(snap) || !nrow(snap)) return(NULL)
     n_d <- suppressMessages(allocate_reference_times(snap, scale_factor = cfg$scale_factor,
                               prop_delay = cfg$prop_delay, validate = FALSE))$n_history_delay
@@ -1051,8 +1055,7 @@ plot_error_parts <- function(parts, cfg) {
     "every date, whatever its count. The amount grows as the delay estimate slows.",
     "Gray shows the median of the nowcast's simulated values minus its point estimate.",
     sprintf("Light orange shows reports on days %d–%d, beyond the period estimated by the nowcast settings.", md + 1L, days),
-    "These reports count only toward the final eventual total and therefore appear below zero.",
-    sprintf("The total errors match the %s season in panels G and H of the figure comparing that season with past seasons.", .season_label(year, cfg)))
+    "These reports count only toward the final eventual total and therefore appear below zero.")
   list(plot = p, title = title, caption = caption,
        data = cur[, .(period, horizon, delay_part, added, draws, late, error)])
 }
@@ -1063,8 +1066,8 @@ plot_error_parts <- function(parts, cfg) {
 # current nowcast (one model call).
 summary_numbers <- function(fit, dt, cfg, asof = NULL) {
   dt <- as.data.table(dt); h <- fit$history
-  pp <- .pi_pct(.pi_levels(cfg)); po <- pp[2]       # the outer level labels the coverage rows
-  c_out <- sprintf("cover%d_pct", po)
+  pp <- .pi_pct(.pi_levels(cfg)); po <- pp[2]       # the outer level labels the misses row
+  cov_col <- function(lv) sprintf("cover%d_pct", lv)
   out <- list()
   add <- function(topic, statement, value)
     out[[length(out) + 1L]] <<- data.table(topic = topic, statement = statement,
@@ -1098,11 +1101,13 @@ summary_numbers <- function(fit, dt, cfg, asof = NULL) {
   # The past seasons, at the provisional standard.
   vt <- val(years = cfg$past_years)
   bh <- as.data.table(vt$by_horizon)
-  add("past seasons", sprintf("pooled %d%% coverage, same week", po), pct(bh[horizon == 0][[c_out]]))
-  add("past seasons", sprintf("pooled %d%% coverage, 1 week prior", po), pct(bh[horizon == 7][[c_out]]))
+  for (lv in pp) {
+    add("past seasons", sprintf("pooled %d%% coverage, same week", lv), pct(bh[horizon == 0][[cov_col(lv)]]))
+    add("past seasons", sprintf("pooled %d%% coverage, 1 week prior", lv), pct(bh[horizon == 7][[cov_col(lv)]]))
+  }
   yh <- as.data.table(vt$by_year_horizon)[horizon == 7]
-  for (i in seq_len(nrow(yh)))
-    add("past seasons", sprintf("%d%% coverage, 1 week prior, %d", po, yh$epiyear[i]), pct(yh[[c_out]][i]))
+  for (lv in pp) for (i in seq_len(nrow(yh)))
+    add("past seasons", sprintf("%d%% coverage, 1 week prior, %d", lv, yh$epiyear[i]), pct(yh[[cov_col(lv)]][i]))
   w <- as.data.table(vt$wis)
   add("past seasons", "prediction interval width as a percentage of WIS, same week", pct(100 * w[horizon == 0, dispersion / wis]))
   add("past seasons", "under-prediction as a percentage of WIS, 1 week prior", pct(100 * w[horizon == 7, underprediction / wis]))
@@ -1147,18 +1152,18 @@ summary_numbers <- function(fit, dt, cfg, asof = NULL) {
   vf <- val(years = hy, standard = "final")
   floor_rows(vr, sprintf("%d, %d-day standard", hy, cfg$max_delay))
   floor_rows(vf, sprintf("%d, %d-day standard", hy, cfg$eventual_days_final))
-  for (hz in c(0L, 7L))
-    add("current season", sprintf("%d %d%% coverage, %s, %d-day standard", hy, po,
+  for (lv in pp) for (hz in c(0L, 7L))
+    add("current season", sprintf("%d %d%% coverage, %s, %d-day standard", hy, lv,
                       if (hz == 0L) "same week" else "1 week prior", cfg$max_delay),
-        pct(as.data.table(vr$by_horizon)[horizon == hz][[c_out]]))
+        pct(as.data.table(vr$by_horizon)[horizon == hz][[cov_col(lv)]]))
   m7 <- as.data.table(vr$scores)[horizon == 7L]
   add("current season", sprintf("%d nowcasts scored, 1 week prior, %d-day standard", hy, cfg$max_delay),
       nrow(m7))
   add("current season", sprintf("%d %d%% misses, 1 week prior, %d-day standard", hy, po, cfg$max_delay),
       sprintf("%d above, %d below", sum(m7$eventual > m7$hi_out), sum(m7$eventual < m7$lo_out)))
-  for (hz in .cyc_horizons(cfg))
-    add("current season", sprintf("%d %d%% coverage, horizon %d days, %d-day standard", hy, po, hz, cfg$eventual_days_final),
-        pct(as.data.table(vf$by_horizon)[horizon == hz][[c_out]]))
+  for (lv in pp) for (hz in .cyc_horizons(cfg))
+    add("current season", sprintf("%d %d%% coverage, horizon %d days, %d-day standard", hy, lv, hz, cfg$eventual_days_final),
+        pct(as.data.table(vf$by_horizon)[horizon == hz][[cov_col(lv)]]))
   # Late reports, on the nowcasts scored by both standards.
   both <- merge(as.data.table(vf$scores),
                 as.data.table(vr$scores)[, .(asof, horizon, eventual_prov = eventual)], by = c("asof", "horizon"))
@@ -1177,11 +1182,12 @@ summary_numbers <- function(fit, dt, cfg, asof = NULL) {
   # Percentage of in-season cases reported after the provisional standard (of those reported
   # within the final one), by season.
   wr <- .period_reporting(dt, cfg, cfg$eventual_days_final)[year %in% c(cfg$past_years, hy)]
-  ls <- wr[, .(late = sum(pct_late * cases, na.rm = TRUE) / sum(cases)),
+  ls <- wr[, .(late = sum(pct_late * cases, na.rm = TRUE) / sum(cases), n = sum(cases)),
            by = .(grp = ifelse(year == hy, as.character(hy), paste(range(cfg$past_years), collapse = "-")))]
   for (i in seq_len(nrow(ls)))
     add("current season", sprintf("%% of cases reported days %d-%d, %s", cfg$max_delay + 1L,
-                      cfg$eventual_days_final, ls$grp[i]), pct(ls$late[i]))
+                      cfg$eventual_days_final, ls$grp[i]),
+        sprintf("%s of %s cases", pct(ls$late[i]), format(ls$n[i], big.mark = ",")))
   out[[length(out) + 1L]] <- .dropped_rows(fit, cfg, dt)
   # In-season as-of dates whose prediction intervals rest on fewer retrospective nowcasts
   # than the settings specify, by season (nowcast_status_table() by month).
@@ -1263,8 +1269,8 @@ print(val_past$eval_period)         # reference-date span of what was scored
 ##   to_come_actual and to_come_nowcast, the cases still to come, actual and nowcasted
 ##   n_withheld, the most recent week's nowcasts the display withholds (fewer than
 ##     CFG$min_obs_nowcast cases reported)
-print(val_past$by_horizon)
-print(val_past$by_year_horizon)     # the coverage, by season
+print(.rounded(val_past$by_horizon))
+print(.rounded(val_past$by_year_horizon))     # the coverage, by season
 ## Use this table to choose CFG$min_obs_nowcast. The table compares the accuracy of the nowcast
 ## and of the reported count for the most recent week, by the number of cases reported so
 ## far. Choose the smallest count at which the "Closer to the eventual total" row reads
@@ -1277,7 +1283,7 @@ print(reported_band_table(val_past), row.names = FALSE)
 ##   completeness_pct, the % of the eventual total reported at run time
 ##   wis, the mean weighted interval score
 ##   mae, the mean absolute error of the nowcast, in cases
-print(run_day_table(val_past), row.names = FALSE)
+print(.rounded(run_day_table(val_past)), row.names = FALSE)
 ## Coverage and the WIS decomposition by horizon, and nowcast quality by run day.
 fig_cov_wis <- plot_coverage_wis(val_past);        fig_cov_wis$plot; print_caption(fig_cov_wis)
 fig_runday  <- plot_weekday_diagnostics(val_past); fig_runday$plot;  print_caption(fig_runday)
@@ -1286,7 +1292,7 @@ fig_runday  <- plot_weekday_diagnostics(val_past); fig_runday$plot;  print_capti
 
 ## ---- Step 3: after the current season ends ---------------------------------------
 ## Every season, compared with eventual totals that include reports within
-## eventual_days_final days. Shows cases, reporting delay, log-scale WIS, and error for
+## eventual_days_final days. Shows cases, reporting delay, and log-scale WIS for
 ## each week's 7-day period, with the current season against the past ones. Each period
 ## ends on the weekday in CFG$review_weekday. To check that the figure's pattern holds on
 ## another weekday, remove the # from the fig_review_alt line below and set weekday to any
@@ -1295,7 +1301,7 @@ fig_runday  <- plot_weekday_diagnostics(val_past); fig_runday$plot;  print_capti
 val_all <- validate_cyc(fit_cyc$history, CFG, years = c(CFG$past_years, CFG$current_year),
                         season_only = TRUE, standard = "final", dropped = fit_cyc$dropped_asof)
 fig_review <- plot_season_review(dt_cyc, val_all, CFG); fig_review$plot; print_caption(fig_review)
-# save_cyc_fig("season_review.png", fig_review$plot, width = 6.5, height = 7)
+# save_cyc_fig("season_review.png", fig_review$plot, width = 6.5, height = 5.5)
 # fig_review_alt <- plot_season_review(dt_cyc, val_all, CFG, weekday = 3L); fig_review_alt$plot; print_caption(fig_review_alt)
 ## Checks min_obs_nowcast on the season that just ended, with both eventual totals. Check
 ## each band's n, since the low bands may be small.
@@ -1303,11 +1309,17 @@ val_cur   <- validate_cyc(fit_cyc$history, CFG, years = CFG$current_year, season
                          dropped = fit_cyc$dropped_asof)
 val_cur30 <- validate_cyc(fit_cyc$history, CFG, years = CFG$current_year, season_only = TRUE,
                          standard = "final", dropped = fit_cyc$dropped_asof)
+## Coverage and completeness by horizon for the season that just ended, at both standards.
+print(.rounded(val_cur$by_horizon))         # reports within max_delay days
+print(.rounded(val_cur30$by_horizon))       # reports within eventual_days_final days
+fig_cov_wis_cur <- plot_coverage_wis(val_cur30); fig_cov_wis_cur$plot; print_caption(fig_cov_wis_cur)
+# save_cyc_fig("coverage_wis_by_horizon_current.png", fig_cov_wis_cur$plot, width = 6.5, height = 6.5)
 print(reported_band_table(val_cur), row.names = FALSE)     # reports within max_delay days
 print(reported_band_table(val_cur30), row.names = FALSE)   # reports within eventual_days_final days
 ## Post-season flipbook, with one nowcast per week of the season against the final eventual
 ## totals (one model call per frame).
 fb_post <- make_postseason_flipbook(dt_cyc, CFG); fb_post$plot; print_caption(fb_post)
+# cat(strwrap(fb_post$video_caption, 90), sep = "\n")   # the caption for the animation
 # for (p in fb_post$plots) print(p)    # page through every frame
 # make_postseason_flipbook(dt_cyc, CFG, save_gif = TRUE, save_grid = TRUE)
 ## Splits each same-week and 1-week-prior nowcast's error into parts, and compares the
