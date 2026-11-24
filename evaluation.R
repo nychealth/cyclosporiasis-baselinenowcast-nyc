@@ -1008,12 +1008,16 @@ error_parts <- function(dt, val, cfg, year = cfg$current_year, horizons = c(0L, 
 # Stacked bars of the parts from error_parts(), one panel per horizon, with the total
 # error as a diamond. The parts differ in lightness (dark blue, white, gray, light orange)
 # and each has a black outline, which keeps them distinct in black and white.
+# Names and fills of the four parts, shared by the error-parts figure and its schematic.
+.parts_fills <- function(md, days)
+  setNames(c("#1f4e79", "white", "#8c8c8c", "#f9cfa5"),
+           c("Cases scaled up by the delay estimate, minus the eventual total", "Amount the method adds",
+             "Median minus the point estimate", sprintf("Reports on days %d–%d", md + 1L, days)))
+
 plot_error_parts <- function(parts, cfg) {
   d <- attr(parts, "days"); md <- d[["max_delay"]]; days <- d[["final"]]
   cur <- .parts_panels(parts); year <- attr(parts, "year")
-  lv <- c("Error from the delay estimate", "Amount the method adds", "Median minus the point estimate",
-          sprintf("Reports on days %d–%d", md + 1L, days))
-  fills <- setNames(c("#1f4e79", "white", "#8c8c8c", "#f9cfa5"), lv)
+  fills <- .parts_fills(md, days); lv <- names(fills)
   l <- rbind(cur[, .(per, panel, k = 1L, cases = delay_part)], cur[, .(per, panel, k = 2L, cases = added)],
              cur[, .(per, panel, k = 3L, cases = draws)],      cur[, .(per, panel, k = 4L, cases = -late)])
   # Stacks positive parts upward and negative parts downward, in the order of lv.
@@ -1045,19 +1049,138 @@ plot_error_parts <- function(parts, cfg) {
   title <- paste0("Parts of the nowcast error by 7-day period of ", ref_short, ", ", .season_label(year, cfg), " season")
   caption <- paste(
     .parts_runs(parts, "Each bar splits the error for one 7-day period into four parts"),
-    sprintf("The error is the median of the nowcast's simulated values minus the final eventual total (cases reported within %d days of the %s).",
+    sprintf("The error is the median of the nowcast's draws minus the final eventual total (cases reported within %d days of the %s).",
             days, cfg$reference_label),
-    "Dark blue shows the error from the delay estimate.",
-    sprintf(paste("That error is the cases reported so far, scaled up by the proportion the delay estimate expects to have",
+    sprintf(paste("Blue shows the cases reported so far, scaled up by the proportion the delay estimate expects to have",
                   "been reported, minus the eventual total of cases reported within %d days."), md),
     sprintf("White shows the amount the method adds to each %s, summed over the 7-day period.", cfg$reference_label),
-    "The method adds this amount to give dates with no reports yet a positive nowcast, and adds the same amount to",
-    "every date, whatever its count. The amount grows as the delay estimate slows.",
-    "Gray shows the median of the nowcast's simulated values minus its point estimate.",
-    sprintf("Light orange shows reports on days %d–%d, beyond the period estimated by the nowcast settings.", md + 1L, days),
+    "The method adds this amount to give dates with no reports yet a positive nowcast, and adds an amount to every",
+    "date, whatever its count. The amount is largest for the most recent dates and grows as the delay estimate slows.",
+    "Gray shows the median of the nowcast's draws minus its point estimate.",
+    sprintf("Orange shows reports on days %d–%d, beyond the period estimated by the nowcast settings.", md + 1L, days),
     "These reports count only toward the final eventual total and therefore appear below zero.")
   list(plot = p, title = title, caption = caption,
        data = cur[, .(period, horizon, delay_part, added, draws, late, error)])
+}
+
+# Spreads label positions `y` at least `gap` apart, keeping them within [lo, hi], so labels
+# stacked beside a column never overlap.
+.spread_labels <- function(y, gap, lo, hi) {
+  if (length(y) < 2L) return(pmin(pmax(y, lo), hi))
+  o <- order(y); z <- y[o]
+  for (i in seq_along(z)[-1]) z[i] <- max(z[i], z[i - 1L] + gap)
+  if (z[length(z)] > hi) z <- z - (z[length(z)] - hi)
+  for (i in rev(seq_len(length(z) - 1L))) z[i] <- min(z[i], z[i + 1L] - gap)
+  y[o] <- z; y
+}
+
+# One nowcast's error drawn as two columns of cases. The left column builds the nowcast:
+# the cases reported so far (R), scaled up by the delay estimate to S, plus the amount the
+# method adds to the point estimate P, then the step from P to the reported nowcast M.
+# The right column is the eventual total E plus the reports after max_delay, reaching the
+# final eventual total T. A dotted line marks E. The parts of the error use the error-parts
+# colors (blue and gray fall below E when the nowcast is too low), and the error is the gap
+# between the column tops (M - T).
+plot_error_schematic <- function(parts, period, horizon = 0L) {
+  d <- attr(parts, "days"); md <- d[["max_delay"]]; days <- d[["final"]]
+  # Local copies, because inside parts[...] the names period and horizon mean the columns.
+  want_p <- as.Date(period); want_h <- as.integer(horizon)
+  r <- parts[period == want_p & horizon == want_h]
+  if (nrow(r) != 1L) stop("parts has no row for the period ending ", .us_date(want_p),
+                          " at horizon ", want_h, ".")
+  fills <- .parts_fills(md, days); obs <- "#cfc4e6"   # observed counts; checked against the part colors
+  Rr <- r$seen; E <- r$eventual; T <- r$final; S <- r$scaled; P <- r$point; M <- r$nowcast
+  num <- function(v) trimws(formatC(v, format = "fg", digits = 3))
+  sgn <- function(v) sub("-", "\u2212", sprintf(if (abs(v - round(v)) < 0.05) "%+.0f" else "%+.1f", v), fixed = TRUE)
+  # Label text scales with CFG$fig_font_size, like the axis text, so it keeps its size relative
+  # to the axis text in the session and in save_cyc_fig().
+  lab_size <- .label_size(0.8)
+  # The spacing leaves room for fonts wider than Arial, such as DejaVu Sans on Linux.
+  x1 <- 1; x2 <- 3.1; w <- 0.27; bx <- x1 + w + 0.1; ex <- 4.62
+  top <- max(P, M, T); gap <- 0.085 * top
+  segs <- data.table(x = c(x1, x1, x2, x2, x1), lo = c(0, Rr, 0, E, S), hi = c(Rr, min(S, E), E, T, P),
+                     fill = c(obs, obs, obs, fills[[4]], fills[[2]]))
+  # The scaled-up count's overshoot above E is the delay-estimate part; a shortfall is a dashed gap.
+  over <- S >= E
+  p <- ggplot() +
+    annotate("segment", x = x1 - w, xend = x2 + w, y = E, yend = E, linetype = "dotted", colour = "grey30") +
+    geom_rect(data = segs[hi > lo], aes(xmin = x - w, xmax = x + w, ymin = lo, ymax = hi), fill = segs[hi > lo]$fill,
+              colour = "black", linewidth = 0.25) +
+    annotate("rect", xmin = x1 - w, xmax = x1 + w, ymin = min(S, E), ymax = max(S, E),
+             fill = if (over) fills[[1]] else NA, colour = fills[[1]], linewidth = if (over) 0.25 else 0.6,
+             linetype = if (over) "solid" else "dashed") +
+    annotate("segment", x = x1 - w, xend = x1 + w, y = M, yend = M, linewidth = 1.1)
+  # The arrow from P to M: a shaft plus a filled head with no outline, whose point lands
+  # exactly on the nowcast's dotted line (an outlined head overshoots the line).
+  ax <- bx + 0.02; hh <- min(0.035 * top, abs(P - M)); dir <- sign(M - P)
+  if (abs(P - M) > 0.05)
+    p <- p + annotate("segment", x = ax, xend = ax, y = P, yend = M - dir * hh, colour = fills[[3]],
+                      linewidth = 1.2, lineend = "butt") +
+      annotate("polygon", x = c(ax - 0.035, ax + 0.035, ax), y = c(M - dir * hh, M - dir * hh, M),
+               fill = fills[[3]], colour = NA)
+  p <- p +
+    annotate("segment", x = bx, xend = bx, y = Rr, yend = S, linewidth = 0.5) +
+    annotate("segment", x = bx - 0.05, xend = bx, y = c(Rr, S), yend = c(Rr, S), linewidth = 0.5)
+  # Labels left of the left column, right of the left column, and right of the right column.
+  # The letters and differences match the appendix equations.
+  fml <- function(a, b, v) sprintf("%s \u2212 %s = %s", a, b, sgn(v))
+  left <- data.table(y = c(Rr / 2, (Rr + min(S, E)) / 2, (S + E) / 2, (S + P) / 2, P),
+                     lab = c(sprintf("Cases reported\nso far, %s", num(Rr)),
+                             sprintf("Up to the eventual\ntotal, %s", sgn(min(S, E) - Rr)),
+                             sprintf("%s the eventual\ntotal, %s", if (over) "Above" else "Short of", fml("S", "E", S - E)),
+                             sprintf("Amount the method\nadds, %s", fml("P", "S", P - S)),
+                             sprintf("Point estimate, P = %s", num(P))))
+  mid <- data.table(y = c((Rr + S) / 2, max(P, M) + 0.4 * gap),
+                    lab = c(sprintf("Cases scaled up by\nthe delay estimate\nto S = %s, %s", num(S), sgn(S - Rr)),
+                            sprintf("Median minus the point\nestimate, %s", fml("M", "P", M - P))))
+  right <- data.table(y = c(E / 2, (E + T) / 2),
+                      lab = c(sprintf("Eventual total within\n%d days, E = %s", md, num(E)),
+                              sprintf("Reports on days\n%d\u2013%d, %s", md + 1L, days, fml("T", "E", T - E))))
+  # The error label sits left of the error line, in the space above the right column: beside
+  # the line when the nowcast is too high, and above T when the nowcast is too low.
+  err_y <- if (M >= T) (T + M) / 2 else T + 0.25 * gap
+  ylim_hi <- max(top + 1.4 * gap, if (M < T) T + 2.4 * gap)
+  left[,  y := .spread_labels(y, gap, gap / 2, ylim_hi - gap / 2)]
+  mid[,   y := .spread_labels(y, 1.3 * gap, gap / 2, ylim_hi - gap / 2)]
+  # The labels beside the right column stay below T's dotted line.
+  right[, y := .spread_labels(y, gap, gap / 2, min(ylim_hi, T) - gap / 2)]
+  # Labels on a white box with no border, drawn after the dotted lines, so a line that
+  # crosses a label (small parts crowd them together) passes behind its text.
+  lab_text <- function(dt, x, h) annotate("label", x = x, y = dt$y, label = dt$lab, hjust = h, size = lab_size,
+                                          lineheight = 0.85, fill = "white", border.colour = NA,
+                                          label.padding = unit(0.1, "lines"))
+  p <- p +
+    annotate("segment", x = c(x1 + w, x2 + w), xend = ex, y = c(M, T), yend = c(M, T), linetype = "dotted", colour = "grey30") +
+    lab_text(left, x1 - w - 0.06, 1) + lab_text(mid, bx + 0.04, 0) + lab_text(right, x2 + w + 0.06, 0) +
+    annotate("segment", x = ex, xend = ex, y = T, yend = M, linewidth = 0.6) +
+    annotate("point", x = ex, y = M, shape = 23, size = 2.6, fill = "white", stroke = 0.8) +
+    annotate("text", x = ex - 0.08, y = err_y, hjust = 1, vjust = if (M >= T) 0.5 else 0, size = lab_size,
+             lineheight = 0.85,
+             label = sprintf("Error, the nowcast\nminus the final\neventual total,\n%s", fml("M", "T", M - T))) +
+    annotate("text", x = c(x1, x2), y = -0.06 * top, vjust = 1, size = lab_size, lineheight = 0.85,
+             label = c(sprintf("Nowcast, M = %s", num(M)), sprintf("Final eventual total\nwithin %d days, T = %s", days, num(T)))) +
+    scale_x_continuous(breaks = NULL, limits = c(-0.75, 4.75), expand = expansion(0)) +
+    scale_y_continuous(limits = c(0, ylim_hi), breaks = pretty(c(0, top)), expand = expansion(0), oob = scales::oob_keep) +
+    coord_cartesian(clip = "off") +
+    labs(x = NULL, y = "Cases") +
+    .theme_cyc() +
+    theme(panel.grid = element_blank(), axis.line.x = element_blank(), axis.ticks.x = element_blank(),
+          panel.border = element_blank(), axis.line.y = element_line(linewidth = 0.3),
+          plot.margin = margin(5.5, 5.5, 5 * lab_size * .pt, 5.5))
+  title <- sprintf("Parts of the error for one nowcast, 7-day period ending %s", .us_date(r$period))
+  caption <- paste(
+    sprintf("The error in the %s nowcast for the 7-day period ending %s, is split into parts.",
+            sub(" [(].*", "", .horizon_adj(r$horizon)), .us_date(r$period)),
+    "The left column builds the nowcast from the cases reported so far, and the right column shows the cases eventually reported.",
+    # M can fall below E when the nowcast is too low, and then the E line is not the lowest.
+    sprintf("The %sdotted line, at E = %s, joins the two columns and marks the eventual total within %d days.",
+            if (M >= E) "lowest " else "", num(E), md),
+    "The error is the gap between the tops of the two columns.",
+    "S, P, and the differences that use S or P are shown to one decimal place, and the other values are whole cases.")
+  b <- data.table(part = factor(c(names(fills), "Error"), levels = c(names(fills), "Error")),
+                  from = c(E, S, P, E, T), to = c(S, P, M, T, M),
+                  val = c(S - E, P - S, M - P, T - E, M - T))
+  list(plot = p, title = title, caption = caption, data = b)
 }
 
 # ===========================================================================
@@ -1329,6 +1452,12 @@ parts <- error_parts(dt_cyc, val_all, CFG)
 print(parts[, lapply(.SD, function(v) if (is.numeric(v)) round(v, 1) else v)], nrows = 200)
 fig_parts  <- plot_error_parts(parts, CFG);    fig_parts$plot;  print_caption(fig_parts)
 # save_cyc_fig("error_parts.png", fig_parts$plot, width = 6.5, height = 7)
+## One nowcast's error drawn as two columns of cases. The period must be one of parts$period,
+## which end on CFG$review_weekday unless error_parts() is given another weekday. horizon is
+## 0L for the same-week nowcast or 7L for the 1-week-prior nowcast. The period ending
+## August 4, 2026 shows the parts of the early-August over-prediction.
+fig_schem <- plot_error_schematic(parts, "2026-08-04", horizon = 0L); fig_schem$plot; print_caption(fig_schem)
+# save_cyc_fig("error_schematic.png", fig_schem$plot, width = 6.5, height = 4.6)
 
 ## ---- Step 4: summary numbers -------------------------------------------------------
 ## Every number the manuscript quotes from this evaluation, labeled by topic. The current
