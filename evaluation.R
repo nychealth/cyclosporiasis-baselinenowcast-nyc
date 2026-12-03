@@ -1454,9 +1454,12 @@ fig_parts  <- plot_error_parts(parts, CFG);    fig_parts$plot;  print_caption(fi
 # save_cyc_fig("error_parts.png", fig_parts$plot, width = 6.5, height = 7)
 ## One nowcast's error drawn as two columns of cases. The period must be one of parts$period,
 ## which end on CFG$review_weekday unless error_parts() is given another weekday. horizon is
-## 0L for the same-week nowcast or 7L for the 1-week-prior nowcast. The period ending
-## August 4, 2026 shows the parts of the early-August over-prediction.
-fig_schem <- plot_error_schematic(parts, "2026-08-04", horizon = 0L); fig_schem$plot; print_caption(fig_schem)
+## 0L for the same-week nowcast or 7L for the 1-week-prior nowcast. By default, the period
+## is the one whose same-week nowcast was furthest above its final eventual total. In our
+## data, this is the period ending August 4, 2026, the early-August over-prediction. To show
+## another period, set schem_period to one of parts$period, such as as.Date("2026-06-16").
+schem_period <- parts[horizon == 0L][which.max(error), period]
+fig_schem <- plot_error_schematic(parts, schem_period, horizon = 0L); fig_schem$plot; print_caption(fig_schem)
 # save_cyc_fig("error_schematic.png", fig_schem$plot, width = 6.5, height = 4.6)
 
 ## ---- Step 4: summary numbers -------------------------------------------------------
