@@ -116,12 +116,17 @@ plot_nowcast_status <- function(fit, cfg = CFG, years = NULL) {
                          fifelse(n_retro_used < n_retro_expected, lv[2], lv[1])), levels = lv)]
   st[, season_lab := .season_label(season, cfg)]
   cols <- setNames(c(.BLUE, "#c2a35a", "#b2182b"), lv)
+  # The legend lists only the statuses that occur. An unused entry would also make ggplot2
+  # warn that a manual scale matches no data.
+  bars <- intersect(lv[1:2], as.character(st[(nowcast_made), unique(status)]))
   p <- ggplot(st, aes(asof, n_retro_used)) +
     geom_col(data = st[(nowcast_made)], aes(fill = status), width = 0.8) +
-    geom_point(data = st[!(nowcast_made)], aes(y = 0, colour = status),
-               shape = 4, size = 1.6, stroke = 0.8) +
-    scale_fill_manual(values = cols[1:2], name = NULL, drop = FALSE) +
-    scale_colour_manual(values = cols[3], name = NULL) +
+    scale_fill_manual(values = cols, breaks = bars, name = NULL)
+  if (any(!st$nowcast_made))
+    p <- p + geom_point(data = st[!(nowcast_made)], aes(y = 0, colour = status),
+                        shape = 4, size = 1.6, stroke = 0.8) +
+      scale_colour_manual(values = cols[3], name = NULL)
+  p <- p +
     facet_wrap(~ season_lab, ncol = 1, scales = "free_x") +
     scale_x_date(date_labels = "%b %d") +
     scale_y_continuous(limits = c(0, n_alloc), expand = expansion(mult = c(0.03, 0.05))) +
@@ -1086,8 +1091,16 @@ plot_error_schematic <- function(parts, period, horizon = 0L) {
   # Local copies, because inside parts[...] the names period and horizon mean the columns.
   want_p <- as.Date(period); want_h <- as.integer(horizon)
   r <- parts[period == want_p & horizon == want_h]
-  if (nrow(r) != 1L) stop("parts has no row for the period ending ", .us_date(want_p),
-                          " at horizon ", want_h, ".")
+  if (nrow(r) != 1L) {
+    # Names what to enter: the weekday periods end on and the nearest periods at this horizon.
+    have <- sort(unique(parts[horizon == want_h, period]))
+    hint <- if (!length(have))
+      sprintf(" parts has horizons %s.", .and_list(sort(unique(parts$horizon))))
+    else sprintf(" Periods end on %ss. The nearest are %s.", .weekday_name(attr(parts, "weekday")),
+                 .and_list(.us_date(sort(have[order(abs(as.integer(have - want_p)))][seq_len(min(2L, length(have)))]))))
+    stop("parts has no row for the period ending ", .us_date(want_p), " at horizon ", want_h, ".",
+         hint, call. = FALSE)
+  }
   fills <- .parts_fills(md, days); obs <- "#cfc4e6"   # observed counts; checked against the part colors
   Rr <- r$seen; E <- r$eventual; T <- r$final; S <- r$scaled; P <- r$point; M <- r$nowcast
   num <- function(v) trimws(formatC(v, format = "fg", digits = 3))
@@ -1454,9 +1467,14 @@ fig_parts  <- plot_error_parts(parts, CFG);    fig_parts$plot;  print_caption(fi
 # save_cyc_fig("error_parts.png", fig_parts$plot, width = 6.5, height = 7)
 ## One nowcast's error drawn as two columns of cases. The period must be one of parts$period,
 ## which end on CFG$review_weekday unless error_parts() is given another weekday. horizon is
-## 0L for the same-week nowcast or 7L for the 1-week-prior nowcast. The period ending
-## August 4, 2026 shows the parts of the early-August over-prediction.
-fig_schem <- plot_error_schematic(parts, "2026-08-04", horizon = 0L); fig_schem$plot; print_caption(fig_schem)
+## 0L for the same-week nowcast or 7L for the 1-week-prior nowcast. By default, the period
+## is the one whose same-week nowcast was furthest above its final eventual total, which
+## shows the amount the method adds at its largest. In our data, this is the period ending
+## August 4, 2026. To show another period, uncomment the second line and give one of
+## parts$period.
+schem_period <- parts[horizon == 0L][which.max(error), period]
+# schem_period <- "2026-06-16"
+fig_schem <- plot_error_schematic(parts, schem_period, horizon = 0L); fig_schem$plot; print_caption(fig_schem)
 # save_cyc_fig("error_schematic.png", fig_schem$plot, width = 6.5, height = 4.6)
 
 ## ---- Step 4: summary numbers -------------------------------------------------------
