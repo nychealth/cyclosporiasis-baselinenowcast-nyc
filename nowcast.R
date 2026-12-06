@@ -40,7 +40,7 @@ CFG <- list(
 
   ## ---- The data ----
   disease      = "cyclosporiasis",        # for figure titles: "<disease> cases among
-  jurisdiction = "New York City",         #   <jurisdiction> residents"
+  population   = "New York City residents", #   <population>"
   reference_label = "diagnosis date",     # what the reference date is, for figure text
 
   ## ---- Seasons ----
@@ -881,8 +881,8 @@ plot_cyc_seasonal <- function(dt, cfg, bins, asof) {
           axis.text.x = element_text(angle = 45, hjust = 1),
           panel.grid = element_blank())
   print(p)
-  title <- paste0("Reported and nowcasted weekly ", cfg$disease, " cases among ", cfg$jurisdiction,
-                  " residents by ", cfg$reference_label, ", using reports received through ",
+  title <- paste0("Reported and nowcasted weekly ", cfg$disease, " cases among ", cfg$population,
+                  " by ", cfg$reference_label, ", using reports received through ",
                   .us_date(asof))
   caption <- .seasonal_caption(dt, cfg, bins, asof, cur_lab)
 
@@ -1271,8 +1271,8 @@ make_cyc_flipbook <- function(dt, cfg, n_frames = 6L, n_weeks_show = 18L,
   grid <- .cyc_flipbook_grid_plot(asof_dates, frames, eventual, xlim, ylim, nc_lab)
 
   .write_flipbook(plots, grid, gif_file, grid_file, fps, cfg, cfg$fig_max_px)
-  title <- sprintf(paste0("Nowcasts of weekly %s cases among %s residents for recent periods with at ",
-                          "least %d days elapsed"), cfg$disease, cfg$jurisdiction, days)
+  title <- sprintf(paste0("Nowcasts of weekly %s cases among %s for recent periods with at ",
+                          "least %d days elapsed"), cfg$disease, cfg$population, days)
   # The static grid and the animation show the same frames, and their captions differ
   # only in the first words and in "panel" or "frame".
   what <- sprintf(paste0(" of nowcasts for %s consecutive 7-day periods compared with their eventual ",
