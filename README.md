@@ -89,8 +89,9 @@ settings from earlier stages. After changing a setting, run the `CFG` block agai
   `reference_date`.
 * Set `record_start`, `record_end`, and `reports_through` to the first and last
   reference dates and the last report date your data cover.
-* Set `disease`, `jurisdiction`, and `reference_label` (the name of your reference date,
-  for example "diagnosis date") for the figure text.
+* Set `disease`, `population` (who the cases are among, for example "New York City
+  residents"), and `reference_label` (the name of your reference date, for example
+  "diagnosis date") for the figure text.
 
 Load the data in `nowcast.R` and check the printed case count and dates.
 
