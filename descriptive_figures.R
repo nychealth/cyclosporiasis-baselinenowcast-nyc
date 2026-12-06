@@ -23,9 +23,15 @@ CFG_EDA <- list(
                           # post-season curve also drops cases under this many days old
                           # and reports that came later than this.
 )
-CFG_EDA <- c(CFG_EDA, CFG[c("asof", "record_start", "record_end", "reports_through", "disease",
-                            "jurisdiction", "reference_label", "season_months", "max_delay", "past_years",
-                            "current_year", "eventual_days_final", "review_weekday")])
+.eda_shared <- c("asof", "record_start", "record_end", "reports_through", "disease",
+                 "population", "reference_label", "season_months", "max_delay", "past_years",
+                 "current_year", "eventual_days_final", "review_weekday")
+# A CFG from an older nowcast.R lacks newer settings, which would leave figure text blank.
+# asof, record_end, and reports_through may be left out of CFG on purpose (NULL).
+if (length(.missing <- setdiff(.eda_shared, c(names(CFG), "asof", "record_end", "reports_through"))))
+  stop("CFG has no ", paste(.missing, collapse = ", "), ". Rerun nowcast.R from the top through ",
+       "Step 1, which builds CFG, then rerun this script.")
+CFG_EDA <- c(CFG_EDA, CFG[.eda_shared])
 
 # ---------------------------------------------------------------------------
 # FUNCTIONS
@@ -144,7 +150,7 @@ fig_seasonality <- function(d, cfg = CFG_EDA) {
           plot.margin = margin(5.5, 30, 5.5, 5.5)) +   # room for the last date label
     (if (is.null(sm)) theme(legend.position = "none")
      else theme(legend.position = "inside", legend.position.inside = c(0.01, 0.99)))
-  title   <- paste0("Weekly ", cfg$disease, " cases among ", cfg$jurisdiction, " residents by ",
+  title   <- paste0("Weekly ", cfg$disease, " cases among ", cfg$population, " by ",
                     cfg$reference_label, ", ", dxr)
   caption <- .settled_sentence(d, cfg, sum(wk$cases))
   list(plot = p, title = title, caption = caption, data = wk)
